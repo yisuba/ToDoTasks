@@ -245,21 +245,27 @@ async function migrar() {
 }
 
 // ---------- Crear tarea ----------
-$("form-tarea").onsubmit = async e => {
+$("form-tarea").onsubmit = e => {
   e.preventDefault();
-  const categoriaId = $("categoria").value;
-  if (!categoriaId) return;
-  const valorDeadline = $("deadline").value;
-  await addDoc(colTar(), {
-    titulo: $("titulo").value.trim(),
-    categoriaId,
-    tono: 0,
-    hecha: false,
-    creada: serverTimestamp(),
-    deadline: valorDeadline ? santiagoAUTC(valorDeadline) : null,
-    anotaciones: []
-  }).catch(alertar);
-  e.target.reset();
+  try {
+    const categoriaId = $("categoria").value;
+    if (!categoriaId) { alert("Elige una categoría"); return; }
+    const valorDeadline = $("deadline").value;
+    // Sin await: la promesa de Firestore solo se resuelve al confirmar el servidor y con mala red se cuelga.
+    // La tarea aparece igual al instante por el listener (escritura local).
+    addDoc(colTar(), {
+      titulo: $("titulo").value.trim(),
+      categoriaId,
+      tono: 0,
+      hecha: false,
+      creada: serverTimestamp(),
+      deadline: valorDeadline ? santiagoAUTC(valorDeadline) : null,
+      anotaciones: []
+    }).catch(alertar);
+    e.target.reset();
+  } catch (err) {
+    alertar(err);
+  }
 };
 
 $("orden").onchange = () => renderVista();

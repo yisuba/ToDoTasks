@@ -181,7 +181,16 @@ main h2 { margin: 0 0 12px; font-size: 1.3rem; }
   gap: 10px;
 }
 /* La casilla queda a la altura de la fila del nombre (22 px) */
-.tarea-top > input[type="checkbox"] { margin: 3px 0 0; flex: 0 0 auto; }
+/* Tamaño fijo para que quede centrada con la fila del nombre (22 px); anula el relleno general de los inputs */
+.tarea-top > input[type="checkbox"] {
+  width: 18px;
+  height: 18px;
+  margin: 2px 0 0;
+  padding: 0;
+  border: 0;
+  flex: 0 0 18px;
+  accent-color: var(--acento);
+}
 .titulo { flex: 1; font-weight: 600; word-break: break-word; }
 .tarea.hecha .titulo { text-decoration: line-through; color: var(--muted); }
 
@@ -204,23 +213,6 @@ main h2 { margin: 0 0 12px; font-size: 1.3rem; }
 }
 .titulo-bloque .titulo { flex: none; }
 
-/* Calendario y eliminar: mismo tamaño, uno al lado del otro */
-.acciones-tarea {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  flex: 0 0 auto;
-}
-.tarea .cal-btn,
-.tarea .peligro {
-  width: 34px;
-  height: 34px;
-  padding: 0;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  border-radius: 6px;
-}
 .vence { font-size: 0.85rem; font-weight: 600; color: var(--texto); }
 .vence.vencida-txt { color: var(--peligro); }
 
@@ -255,9 +247,7 @@ main h2 { margin: 0 0 12px; font-size: 1.3rem; }
   border: 0;
   cursor: pointer;
 }
-.fecha-wrap { position: relative; display: inline-flex; }
-
-/* Menús flotantes (tono y calendario) */
+/* Menús flotantes (tono, tarea, anotación y categoría) */
 .menu-flotante {
   position: absolute;
   top: 30px;
@@ -267,12 +257,7 @@ main h2 { margin: 0 0 12px; font-size: 1.3rem; }
   border-radius: 10px;
   box-shadow: 0 6px 18px rgba(0, 0, 0, 0.3);
 }
-.fecha-menu {
-  right: 0;
-  min-width: 190px;
-  padding: 6px;
-}
-/* Opciones de los menús flotantes (calendario y categorías) */
+/* Opciones de los menús flotantes */
 .menu-op {
   display: block;
   position: relative;
@@ -297,15 +282,17 @@ main h2 { margin: 0 0 12px; font-size: 1.3rem; }
 }
 .nav-item-cat > .nav-item { flex: 1; min-width: 0; width: auto; }
 
-.cat-acciones { position: relative; display: flex; }
-.cat-menu-btn {
+/* Botón de tres puntos con su menú (categorías, tareas y anotaciones) */
+.menu-wrap { position: relative; display: flex; flex: 0 0 auto; }
+.menu-btn {
   padding: 4px 8px;
   background: transparent;
   color: var(--muted);
   line-height: 0;
 }
-.cat-menu-btn:hover { background: var(--hover); color: var(--texto); }
-.cat-menu {
+.menu-btn:hover { background: var(--hover); color: var(--texto); }
+.menu-btn svg { display: block; }
+.menu-lista {
   top: 100%;
   left: auto;
   right: 0;
@@ -314,6 +301,29 @@ main h2 { margin: 0 0 12px; font-size: 1.3rem; }
 }
 .menu-panel { padding: 6px 10px 8px; }
 .menu-panel input { width: 100%; }
+.tono-grid {
+  display: grid;
+  grid-template-columns: repeat(4, 28px);
+  gap: 8px;
+  padding: 4px 0;
+}
+
+/* Anotaciones plegables dentro de cada tarea */
+.anot-toggle {
+  display: block;
+  margin: 6px 0 0 28px;
+  padding: 4px 0;
+  background: transparent;
+  color: var(--muted);
+  font-size: 0.9rem;
+  font-weight: 600;
+  text-align: left;
+}
+.anot-toggle:hover { color: var(--texto); }
+.anot-panel { margin-left: 28px; }
+.anot-panel .anotacion,
+.anot-panel .nueva-anotacion { margin-left: 0; }
+.anot-texto { flex: 1; min-width: 0; word-break: break-word; }
 
 .tono-wrap { position: relative; display: inline-flex; }
 .tono-btn {

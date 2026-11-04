@@ -57,19 +57,23 @@ Reglas de Firestore (publicadas en la consola, no están en el repo): solo el co
 - **Vista Papelera:** muestra las categorías en papelera (Restaurar / Eliminar definitivamente) y solo las tareas de esas categorías. Oculta el formulario de nueva tarea y la fila de orden.
 - **Categorías por usuario, editables.** Las tareas guardan el id de categoría, así que renombrar no rompe nada. Borrar manda la categoría a la papelera (`eliminada: true`) tras confirmar. Las tareas de una categoría en papelera no aparecen en la vista normal. Al eliminar definitivamente, sus tareas quedan "Sin categoría" y se muestran en la vista normal.
 - **Tonos por tarea.** Cada tarea elige uno de 8 tonos dentro del matiz de su categoría. En la tarjeta se ve un círculo (`button.tono-btn`) con el tono actual; al hacer clic despliega una cuadrícula de 4 columnas (`.tono-menu`) solo con colores, sin números. Los colores se generan con HSL: claro usa luminosidad 92 a 64 con saturación 80; oscuro usa 24 a 45 con saturación 55. Cambiar el matiz de la categoría actualiza todas sus tareas. El círculo (con un asterisco blanco y borde blanco) va en la fila del nombre, a su derecha; la categoría va debajo del nombre.
-- **Deadline opcional, en hora de Santiago.** Se guarda como timestamp (instante UTC). Al ingresar, se convierte la hora de Santiago con `Intl` (`santiagoAUTC`). La tarjeta muestra debajo de la categoría "Vence: sáb 7 nov, 18:00 hrs" (formato de 24 horas, con el sufijo "hrs"). El icono de calendario va a la derecha, junto al de eliminar, con el mismo tamaño. Ese icono despliega "Cambiar fecha" y, si hay deadline, "Quitar deadline". El formulario de nueva tarea usa el mismo icono sin texto. Las vencidas y no hechas tienen borde rojo.
+- **Deadline opcional, en hora de Santiago.** Se guarda como timestamp (instante UTC). Al ingresar, se convierte la hora de Santiago con `Intl` (`santiagoAUTC`). La tarjeta muestra debajo de la categoría "Vence: sáb 7 nov, 18:00 hrs" (formato de 24 horas, con el sufijo "hrs"). El deadline se cambia o quita desde el menú de tres puntos de la tarea ("Cambiar deadline"). Las vencidas y no hechas tienen borde rojo.
+- **Menú de tres puntos de la tarea:** cambiar nombre, cambiar color (la misma gama de tonos), cambiar deadline y eliminar. Eliminar pide confirmación.
+- **Anotaciones plegables:** cada tarea tiene el botón "▸ Anotaciones (n)" que muestra u oculta la lista y el formulario para agregar. Cada anotación tiene su propio menú de tres puntos: modificar o eliminar (con confirmación). Se recuerda qué tareas están desplegadas mientras la página esté abierta.
 - **Orden predeterminado: deadline próximo primero** (dentro de cada lista, la más próxima arriba; sin deadline al final). La otra opción es "Más recientes". La fila "Ordenar por" va alineada a la izquierda, debajo de una línea separadora.
 - **Migración:** `migrar()` copia las tareas de la raíz a la estructura nueva una sola vez (controlada por `migrado`).
 
 ## Convenciones
 
 - Textos de interfaz en español.
-- No usar emojis en la interfaz. Los iconos van en SVG en línea (`ICONO_CALENDARIO`, `ICONO_BASURA` en app.js) o con símbolos de texto simples (☰, ✎, ✕).
+- No usar emojis en la interfaz. Los iconos van en SVG en línea (`ICONO_PUNTOS` en app.js) o con símbolos de texto simples (☰, ✎, ✕).
 - Nunca insertar datos del usuario con `innerHTML` (interpreta el texto como HTML, y un texto malicioso podría ejecutar código). Usar `el()`, una función de `app.js` que crea el elemento y pone el texto tal cual con `textContent`.
 - Los errores de Firestore se muestran con `alertar`.
 
 ## Pendientes y limitaciones conocidas
 
+- Revisar si hace falta confirmar la eliminación de tareas y anotaciones, porque ya hay dos toques (abrir el menú de tres puntos y elegir "Eliminar"). Las categorías siempre piden confirmación.
+- Subir archivos (jpg, pdf, mp4, etc.): pendiente de decidir dónde se guardan, el tamaño máximo y si los ven otros usuarios (hoy las reglas de Firestore solo dejan entrar al correo del dueño).
 - No hay pruebas automatizadas; la verificación es manual en el celular y el computador.
 - Si la migración se ejecuta en dos dispositivos al mismo tiempo, podría duplicar tareas. Para un uso personal, es un riesgo bajo.
 - Las tareas no tienen papelera: eliminarlas es definitivo (solo las categorías tienen papelera).

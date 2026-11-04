@@ -379,14 +379,43 @@ function renderSelectCategorias() {
   $("btn-agregar").disabled = sel.options.length === 0;
 }
 
-// Botón de tres puntos al lado de cada categoría: cambiar color, cambiar nombre, eliminar
-function menuCategoria(c) {
-  const wrap = el("div", "cat-acciones");
-  const btn = botonIcono(ICONO_PUNTOS, "cat-menu-btn", "Opciones de la categoría");
-
-  const menu = el("div", "menu-flotante cat-menu");
+// Botón de tres puntos con un menú desplegable; "items" son las opciones del menú
+function botonMenu(titulo, items) {
+  const wrap = el("div", "menu-wrap");
+  const btn = botonIcono(ICONO_PUNTOS, "menu-btn", titulo);
+  const menu = el("div", "menu-flotante menu-lista");
   menu.hidden = true;
+  menu.append(...items);
+  btn.onclick = e => {
+    e.stopPropagation();
+    menu.hidden = !menu.hidden;
+  };
+  wrap.append(btn, menu);
+  return wrap;
+}
 
+// Opción que muestra un panel y oculta los demás paneles del mismo menú
+function opcionPanel(texto, panel, paneles) {
+  const op = el("button", "menu-op", texto);
+  op.type = "button";
+  op.onclick = () => {
+    const abrir = panel.hidden;
+    paneles.forEach(p => { p.hidden = true; });
+    panel.hidden = !abrir;
+  };
+  return op;
+}
+
+// Opción que ejecuta una acción al tocarla
+function opcionAccion(texto, accion, clase) {
+  const op = el("button", clase ? "menu-op " + clase : "menu-op", texto);
+  op.type = "button";
+  op.onclick = accion;
+  return op;
+}
+
+// Menú de tres puntos de una categoría: cambiar color, cambiar nombre, eliminar
+function menuCategoria(c) {
   const panelColor = el("div", "menu-panel");
   panelColor.hidden = true;
   panelColor.appendChild(swatches(c.hue, h => updateDoc(refCat(c.id), { hue: h }).catch(alertar)));
@@ -404,36 +433,19 @@ function menuCategoria(c) {
   };
   panelNombre.appendChild(nombre);
 
-  const opColor = el("button", "menu-op", "Cambiar color");
-  opColor.type = "button";
-  opColor.onclick = () => {
-    panelColor.hidden = !panelColor.hidden;
-    panelNombre.hidden = true;
-  };
-
-  const opNombre = el("button", "menu-op", "Cambiar nombre");
-  opNombre.type = "button";
-  opNombre.onclick = () => {
-    panelNombre.hidden = !panelNombre.hidden;
-    panelColor.hidden = true;
-  };
-
+  const paneles = [panelColor, panelNombre];
   const n = tareas.filter(t => t.categoriaId === c.id).length;
-  const opEliminar = el("button", "menu-op peligro-txt", "Eliminar");
-  opEliminar.type = "button";
-  opEliminar.onclick = () => {
-    let msg = `¿Mover "${c.nombre}" a la papelera?`;
-    if (n) msg += `\nSus ${n} tarea(s) quedarán en la papelera junto con la categoría.`;
-    if (confirm(msg)) updateDoc(refCat(c.id), { eliminada: true }).catch(alertar);
-  };
-
-  menu.append(opColor, panelColor, opNombre, panelNombre, opEliminar);
-  btn.onclick = e => {
-    e.stopPropagation();
-    menu.hidden = !menu.hidden;
-  };
-  wrap.append(btn, menu);
-  return wrap;
+  return botonMenu("Opciones de la categoría", [
+    opcionPanel("Cambiar color", panelColor, paneles),
+    panelColor,
+    opcionPanel("Cambiar nombre", panelNombre, paneles),
+    panelNombre,
+    opcionAccion("Eliminar", () => {
+      let msg = `¿Mover "${c.nombre}" a la papelera?`;
+      if (n) msg += `\nSus ${n} tarea(s) quedarán en la papelera junto con la categoría.`;
+      if (confirm(msg)) updateDoc(refCat(c.id), { eliminada: true }).catch(alertar);
+    }, "peligro-txt")
+  ]);
 }
 
 // Fila de una categoría en la papelera (vista Papelera)
@@ -519,9 +531,7 @@ function renderVista() {
 }
 
 // Iconos SVG en línea (sin emojis)
-const ICONO_CALENDARIO = '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="18" rx="2"/><path d="M16 2v4M8 2v4M3 10h18"/></svg>';
 const ICONO_PUNTOS = '<svg viewBox="0 0 24 24" width="16" height="16" fill="currentColor" aria-hidden="true"><circle cx="12" cy="5" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="12" cy="19" r="2"/></svg>';
-const ICONO_BASURA ='<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 6h18M8 6V4h8v2M6 6l1 14h10l1-14"/></svg>';
 
 // Botón que solo muestra un icono SVG
 function botonIcono(svg, clase, titulo) {
@@ -561,15 +571,11 @@ function selectorTono(cat, tono, ref) {
   return wrap;
 }
 
-// Calendario: despliega "Cambiar fecha" y, si hay deadline, "Quitar deadline"
-function selectorFecha(t, ref) {
-  const wrap = el("div", "fecha-wrap");
-  const btn = botonIcono(ICONO_CALENDARIO, "cal-btn", "Deadline");
-
-  const menu = el("div", "menu-flotante fecha-menu");
-  menu.hidden = true;
-
-  const cambiar = el("label", "menu-op", "Cambiar fecha");
+// Panel de deadline dentro del menú de la tarea: elegir fecha o quitarla
+function panelFecha(t, ref) {
+  const panel = el("div", "menu-panel");
+  panel.hidden = true;
+  const elegir = el("label", "menu-op", "Elegir fecha y hora");
   const inp = el("input", "overlay-fecha");
   inp.type = "datetime-local";
   inp.title = "Deadline (hora de Santiago)";
@@ -577,23 +583,94 @@ function selectorFecha(t, ref) {
   inp.onchange = () => {
     updateDoc(ref, { deadline: inp.value ? santiagoAUTC(inp.value) : null }).catch(alertar);
   };
-  cambiar.appendChild(inp);
-  menu.appendChild(cambiar);
-
+  elegir.appendChild(inp);
+  panel.appendChild(elegir);
   if (t.deadline) {
-    const quitar = el("button", "menu-op", "Quitar deadline");
-    quitar.type = "button";
-    quitar.onclick = () => updateDoc(ref, { deadline: null }).catch(alertar);
-    menu.appendChild(quitar);
+    panel.appendChild(opcionAccion("Quitar deadline", () => updateDoc(ref, { deadline: null }).catch(alertar)));
+  }
+  return panel;
+}
+
+// Menú de tres puntos de la tarea: nombre, color, deadline y eliminar
+function menuTarea(t, cat, tono, ref) {
+  const panelNombre = el("div", "menu-panel");
+  panelNombre.hidden = true;
+  const nombre = el("input");
+  nombre.type = "text";
+  nombre.maxLength = 200;
+  nombre.value = t.titulo;
+  nombre.onchange = () => {
+    const v = nombre.value.trim();
+    if (!v) { nombre.value = t.titulo; return; }
+    updateDoc(ref, { titulo: v }).catch(alertar);
+  };
+  panelNombre.appendChild(nombre);
+
+  const panelColor = el("div", "menu-panel");
+  panelColor.hidden = true;
+  if (cat) {
+    const grilla = el("div", "tono-grid");
+    for (let i = 0; i < TONOS; i++) {
+      const op = el("button", i === tono ? "tono-op actual" : "tono-op");
+      op.type = "button";
+      op.style.background = colorTono(cat.hue, i, oscuro());
+      op.onclick = () => {
+        if (i !== tono) updateDoc(ref, { tono: i }).catch(alertar);
+      };
+      grilla.appendChild(op);
+    }
+    panelColor.appendChild(grilla);
   }
 
-  btn.onclick = e => {
-    e.stopPropagation();
-    menu.hidden = !menu.hidden;
-  };
+  const panelDeadline = panelFecha(t, ref);
+  const paneles = [panelNombre, panelColor, panelDeadline];
+  const items = [
+    opcionPanel("Cambiar nombre", panelNombre, paneles),
+    panelNombre
+  ];
+  if (cat) items.push(opcionPanel("Cambiar color", panelColor, paneles), panelColor);
+  items.push(
+    opcionPanel("Cambiar deadline", panelDeadline, paneles),
+    panelDeadline,
+    opcionAccion("Eliminar", () => {
+      if (confirm("¿Eliminar esta tarea?")) deleteDoc(ref).catch(alertar);
+    }, "peligro-txt")
+  );
+  return botonMenu("Opciones de la tarea", items);
+}
 
-  wrap.append(btn, menu);
-  return wrap;
+// Tareas con las anotaciones desplegadas (se recuerda mientras la página esté abierta)
+const anotacionesAbiertas = new Set();
+
+// Una anotación con su menú de tres puntos: modificar o eliminar (con confirmación)
+function filaAnotacion(ref, notas, i) {
+  const a = notas[i];
+  const fila = el("div", "anotacion");
+  fila.appendChild(el("span", "anot-texto", a.texto));
+
+  const panelTexto = el("div", "menu-panel");
+  panelTexto.hidden = true;
+  const texto = el("input");
+  texto.type = "text";
+  texto.value = a.texto;
+  texto.onchange = () => {
+    const v = texto.value.trim();
+    if (!v) { texto.value = a.texto; return; }
+    const nuevas = notas.map((n, j) => (j === i ? { ...n, texto: v } : n));
+    updateDoc(ref, { anotaciones: nuevas }).catch(alertar);
+  };
+  panelTexto.appendChild(texto);
+
+  fila.appendChild(botonMenu("Opciones de la anotación", [
+    opcionPanel("Modificar", panelTexto, [panelTexto]),
+    panelTexto,
+    opcionAccion("Eliminar", () => {
+      if (confirm("¿Eliminar esta anotación?")) {
+        updateDoc(ref, { anotaciones: notas.filter((_, j) => j !== i) }).catch(alertar);
+      }
+    }, "peligro-txt")
+  ]));
+  return fila;
 }
 
 function crearTarjeta(t) {
@@ -605,14 +682,13 @@ function crearTarjeta(t) {
   const card = el("div", "tarea" + (t.hecha ? " hecha" : "") + (vencida ? " vencida" : ""));
   if (cat) card.style.setProperty("--tarea-bg", colorTono(cat.hue, tono, oscuro()));
 
-  // Encabezado: check, tono, título con categoría debajo, vence y calendario, eliminar
+  // Fila del nombre: casilla, título con su círculo de tono, categoría, vence y menú de tres puntos
   const top = el("div", "tarea-top");
   const check = el("input");
   check.type = "checkbox";
   check.checked = !!t.hecha;
   check.onchange = () => updateDoc(ref, { hecha: check.checked }).catch(alertar);
 
-  // Fila del nombre: título y, a su derecha, el círculo de tono
   const titulo = el("span", "titulo", t.titulo);
   const filaNombre = el("div", "titulo-fila");
   filaNombre.appendChild(titulo);
@@ -621,40 +697,37 @@ function crearTarjeta(t) {
   let badgeTexto = "Sin categoría";
   if (cat) badgeTexto = cat.nombre + (cat.eliminada ? " (papelera)" : "");
   const badge = el("span", "categoria" + (cat ? "" : " sin"), badgeTexto);
-  const bloqueTitulo = el("div", "titulo-bloque");
-  bloqueTitulo.append(filaNombre, badge);
 
   const txtFecha = t.deadline
     ? (vencida ? "Vencida: " : "Vence: ") + fmtFecha.format(t.deadline) + " hrs"
     : "Sin deadline";
-  // "Vence" va debajo de la categoría, dentro de la misma columna del título
   const vence = el("span", "vence" + (vencida ? " vencida-txt" : ""), txtFecha);
-  bloqueTitulo.appendChild(vence);
 
-  // Calendario y eliminar, uno al lado del otro a la derecha
-  const borrar = botonIcono(ICONO_BASURA, "peligro", "Eliminar tarea");
-  borrar.onclick = () => {
-    if (confirm("¿Eliminar esta tarea?")) deleteDoc(ref).catch(alertar);
-  };
-  const acciones = el("div", "acciones-tarea");
-  acciones.append(selectorFecha(t, ref), borrar);
+  const bloqueTitulo = el("div", "titulo-bloque");
+  bloqueTitulo.append(filaNombre, badge, vence);
 
-  top.append(check, bloqueTitulo, acciones);
+  top.append(check, bloqueTitulo, menuTarea(t, cat, tono, ref));
   card.appendChild(top);
 
-  // Anotaciones
+  // Anotaciones plegables: el botón muestra u oculta la lista y el formulario
   const notas = t.anotaciones || [];
-  notas.forEach((a, i) => {
-    const fila = el("div", "anotacion");
-    fila.appendChild(el("span", "", a.texto));
-    const quitar = el("button", "pequeno", "✕");
-    quitar.onclick = () => {
-      const nuevas = notas.filter((_, j) => j !== i);
-      updateDoc(ref, { anotaciones: nuevas }).catch(alertar);
-    };
-    fila.appendChild(quitar);
-    card.appendChild(fila);
-  });
+  const panelAnot = el("div", "anot-panel");
+  panelAnot.hidden = !anotacionesAbiertas.has(t.id);
+  const toggle = el("button", "anot-toggle");
+  toggle.type = "button";
+  const pintarToggle = () => {
+    const visible = !panelAnot.hidden;
+    toggle.textContent = (visible ? "▾ " : "▸ ") + "Anotaciones (" + notas.length + ")";
+    toggle.setAttribute("aria-expanded", String(visible));
+  };
+  pintarToggle();
+  toggle.onclick = () => {
+    panelAnot.hidden = !panelAnot.hidden;
+    if (panelAnot.hidden) anotacionesAbiertas.delete(t.id); else anotacionesAbiertas.add(t.id);
+    pintarToggle();
+  };
+
+  notas.forEach((_, i) => panelAnot.appendChild(filaAnotacion(ref, notas, i)));
 
   // Agregar anotación
   const form = el("form", "nueva-anotacion");
@@ -670,8 +743,9 @@ function crearTarjeta(t) {
       anotaciones: [...notas, { texto: input.value.trim(), fecha: new Date().toISOString() }]
     }).catch(alertar);
   };
-  card.appendChild(form);
+  panelAnot.appendChild(form);
 
+  card.append(toggle, panelAnot);
   return card;
 }
 

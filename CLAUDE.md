@@ -70,5 +70,6 @@ Reglas de Firestore (publicadas en la consola, no están en el repo): solo el co
 - Las tareas no tienen papelera: eliminarlas es definitivo (solo las categorías tienen papelera).
 - Sin cerrar sesión por ahora: la sesión queda iniciada en el navegador.
 - Sin notificaciones de deadlines (requeriría PWA y permisos).
+- Crear tarea no espera (`await`) a `addDoc`: con mala red móvil la promesa se cuelga y el formulario parecía no responder. Los errores se muestran con `alertar`.
 - Las anotaciones se guardan reescribiendo el array completo. Con un solo usuario no hay problema, pero dos dispositivos editando la misma tarea a la vez podrían pisarse.
 - La restricción de la clave de Google Cloud (Paso 5 de la guía) y la alerta de secret scanning en GitHub son pasos manuales que pueden seguir pendientes.

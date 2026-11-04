@@ -238,12 +238,18 @@ main h2 { margin: 0 0 12px; font-size: 1.3rem; }
   font-size: 1rem;
   line-height: 1;
   cursor: pointer;
+  overflow: hidden; /* en celular el input de fecha se estira y tapaba al botón +; esto recorta también su zona táctil */
 }
+.nueva-tarea #btn-agregar { position: relative; z-index: 1; }
 .overlay-fecha {
   position: absolute;
   inset: 0;
   width: 100%;
   height: 100%;
+  min-width: 0;
+  max-width: 100%;
+  -webkit-appearance: none;
+  appearance: none;
   opacity: 0;
   padding: 0;
   border: 0;

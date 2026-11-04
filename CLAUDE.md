@@ -73,7 +73,7 @@ Reglas de Firestore (publicadas en la consola, no están en el repo): solo el co
 ## Pendientes y limitaciones conocidas
 
 - Revisar si hace falta confirmar la eliminación de tareas y anotaciones, porque ya hay dos toques (abrir el menú de tres puntos y elegir "Eliminar"). Las categorías siempre piden confirmación.
-- Subir archivos (jpg, pdf, mp4, etc.): pendiente de decidir dónde se guardan, el tamaño máximo y si los ven otros usuarios (hoy las reglas de Firestore solo dejan entrar al correo del dueño).
+- Subir archivos (jpg, pdf, mp4, etc.): límite de 10 MB por archivo y 5 archivos por persona (propuesta, por confirmar). Para uso personal, almacenamiento en Google (Firebase Storage o Google Cloud Storage, a confirmar: puede requerir el plan Blaze). Para otra persona hace falta una opción gratuita, por definir. Hoy las reglas de Firestore solo dejan entrar al correo del dueño.
 - No hay pruebas automatizadas; la verificación es manual en el celular y el computador.
 - Si la migración se ejecuta en dos dispositivos al mismo tiempo, podría duplicar tareas. Para un uso personal, es un riesgo bajo.
 - Las tareas no tienen papelera: eliminarlas es definitivo (solo las categorías tienen papelera).

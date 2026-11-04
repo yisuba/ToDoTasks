@@ -621,17 +621,19 @@ function crearTarjeta(t) {
   const txtFecha = t.deadline
     ? (vencida ? "Vencida: " : "Vence: ") + fmtFecha.format(t.deadline) + " hrs"
     : "Sin deadline";
-  const fecha = el("div", "fecha-grupo");
-  fecha.append(selectorFecha(t, ref), el("span", "vence" + (vencida ? " vencida-txt" : ""), txtFecha));
+  // "Vence" va debajo de la categoría, dentro de la misma columna del título
+  const vence = el("span", "vence" + (vencida ? " vencida-txt" : ""), txtFecha);
+  bloqueTitulo.appendChild(vence);
 
+  // Calendario y eliminar, uno al lado del otro a la derecha
   const borrar = botonIcono(ICONO_BASURA, "peligro", "Eliminar tarea");
   borrar.onclick = () => {
     if (confirm("¿Eliminar esta tarea?")) deleteDoc(ref).catch(alertar);
   };
+  const acciones = el("div", "acciones-tarea");
+  acciones.append(selectorFecha(t, ref), borrar);
 
-  // "Vence" va debajo de la categoría, dentro de la misma columna del título
-  bloqueTitulo.appendChild(fecha);
-  top.append(check, bloqueTitulo, borrar);
+  top.append(check, bloqueTitulo, acciones);
   card.appendChild(top);
 
   // Anotaciones

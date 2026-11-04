@@ -11,10 +11,15 @@ Este archivo es el contexto de trabajo: mantenerlo al día cuando cambie algo im
   1. Lo que entendiste, resumido.
   2. Preguntas o propuestas, solo si hay ambigüedad.
   3. Al final, siempre: **¿QUIERES QUE HAGA COMMIT Y PUSH A MAIN?**
-- No hagas commit ni push a `main` sin una respuesta afirmativa a **¿QUIERES QUE HAGA COMMIT Y PUSH A MAIN?**
+- Hago commit y push a `main` sin preguntar solo si el cambio se puede deshacer con `git revert` y no toca cómo se guardan tus datos (tareas, anotaciones, categorías, ajustes en Firestore). Si puede afectar esos datos, o si no estoy seguro, pregunto antes con **¿QUIERES QUE HAGA COMMIT Y PUSH A MAIN?** y espero tu "si".
 - Antes de pedir permiso de borrado en una carpeta, pregunta: **¿QUIERES QUE PIDA PERMISO DE BORRADO EN LA CARPETA?** El borrado es permanente, sin papelera.
 - Los commits no llevan línea de coautoría de Claude ni línea `Claude-Session`.
 - Responde siempre en español, incluido el texto visible de la interfaz.
+- Cuando pregunto "¿QUIERES QUE HAGA COMMIT Y PUSH A MAIN?", "si", "yes" o "dale" significan commit y push.
+- Antes de hacer push, traigo los cambios remotos con `git fetch`. Si hay commits remotos que no tengo, los integro con un merge normal y lo aviso. Nunca hago force push sin autorización explícita.
+- Antes de commitear, reviso que `app.js` no tenga errores de escritura con `node --check app.js` (revisa el código sin ejecutarlo). Como la app pide login, no puedo ver la pantalla: te digo qué revisar en celular y computador.
+- Las horas van en formato de 24 horas con el sufijo "hrs", por ejemplo "Vence: sáb 7 nov, 18:00 hrs".
+- No cambio el selector de fecha nativo del sistema: su formato lo decide el dispositivo.
 
 ## Archivos
 
@@ -60,7 +65,7 @@ Reglas de Firestore (publicadas en la consola, no están en el repo): solo el co
 
 - Textos de interfaz en español.
 - No usar emojis en la interfaz. Los iconos van en SVG en línea (`ICONO_CALENDARIO`, `ICONO_BASURA` en app.js) o con símbolos de texto simples (☰, ✎, ✕).
-- Nunca insertar datos del usuario con `innerHTML`: usar `el()` con `textContent`.
+- Nunca insertar datos del usuario con `innerHTML` (interpreta el texto como HTML, y un texto malicioso podría ejecutar código). Usar `el()`, una función de `app.js` que crea el elemento y pone el texto tal cual con `textContent`.
 - Los errores de Firestore se muestran con `alertar`.
 
 ## Pendientes y limitaciones conocidas

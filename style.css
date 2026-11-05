@@ -173,6 +173,9 @@ main h2 { margin: 0 0 12px; font-size: 1.3rem; }
 
 /* ---------- Tarjetas de tareas ---------- */
 .tarea {
+  /* Con un color libre, app.js define --tarea-texto (negro o blanco) para mantener el contraste */
+  --texto-tarjeta: var(--tarea-texto, var(--texto));
+  color: var(--texto-tarjeta);
   background: var(--tarea-bg, var(--tarjeta));
   border-radius: 10px;
   padding: 12px 14px;
@@ -219,7 +222,7 @@ main h2 { margin: 0 0 12px; font-size: 1.3rem; }
 }
 .titulo-bloque .titulo { flex: none; }
 
-.vence { font-size: 0.85rem; font-weight: 600; color: var(--texto); }
+.vence { font-size: 0.85rem; font-weight: 600; color: inherit; }
 
 /* Calendario: solo el icono, con un campo de fecha invisible encima para abrir el selector */
 .cal-btn {
@@ -279,6 +282,62 @@ main h2 { margin: 0 0 12px; font-size: 1.3rem; }
 .menu-op:hover { background: var(--hover); }
 .menu-op.peligro-txt { color: var(--peligro); }
 .menu-op.actual { font-weight: 700; }
+.menu-op.con-punto { display: flex; align-items: center; gap: 8px; }
+
+/* Nombre editable en el mismo lugar (categoría, tarea, anotación) */
+.edit-inline {
+  flex: 1;
+  min-width: 0;
+  width: 100%;
+  padding: 2px 6px;
+  font: inherit;
+  background: var(--input);
+  color: var(--texto);
+  border: 1px solid var(--acento);
+  border-radius: 6px;
+}
+
+.edit-caja { display: flex; flex: 1; align-items: center; gap: 4px; min-width: 0; }
+.edit-btn { flex: 0 0 auto; padding: 2px 8px; font-size: 0.9rem; line-height: 1.4; }
+.edit-cancelar { background: var(--gris); color: #fff; }
+
+/* Selector de color libre (Configuración > Avanzada) */
+.color-contenido { display: flex; flex-direction: column; gap: 6px; }
+.espectro-input {
+  width: 100%;
+  min-width: 160px;
+  height: 40px;
+  padding: 0;
+  border: 1px solid var(--borde);
+  border-radius: 6px;
+  background: transparent;
+  cursor: pointer;
+}
+
+/* Interruptor de tema: un toque alterna entre oscuro y claro, con transición */
+.switch {
+  position: relative;
+  flex: 0 0 44px;
+  width: 44px;
+  height: 24px;
+  margin-left: auto;
+  padding: 0;
+  border-radius: 999px;
+  background: var(--gris);
+  transition: background-color 0.2s;
+}
+.switch[aria-checked="true"] { background: var(--acento); }
+.switch-bola {
+  position: absolute;
+  top: 3px;
+  left: 3px;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  background: #fff;
+  transition: transform 0.2s;
+}
+.switch[aria-checked="true"] .switch-bola { transform: translateX(20px); }
 
 /* Categoría en la barra: nombre + botón de tres puntos */
 .nav-item-cat {
@@ -293,7 +352,7 @@ main h2 { margin: 0 0 12px; font-size: 1.3rem; }
 .menu-btn {
   padding: 4px 8px;
   background: transparent;
-  color: var(--texto);
+  color: var(--texto-tarjeta, var(--texto));
   line-height: 0;
 }
 .menu-btn:hover { background: var(--hover); color: var(--texto); }
@@ -320,7 +379,7 @@ main h2 { margin: 0 0 12px; font-size: 1.3rem; }
   margin: 6px 0 0 28px;
   padding: 4px 0;
   background: transparent;
-  color: var(--texto);
+  color: inherit;
   font-size: 0.9rem;
   font-weight: 600;
   text-align: left;
@@ -379,9 +438,6 @@ main h2 { margin: 0 0 12px; font-size: 1.3rem; }
   top: 30px;
   left: 0;
   z-index: 10;
-  display: grid;
-  grid-template-columns: repeat(4, 28px);
-  gap: 8px;
   padding: 10px;
   background: var(--tarjeta);
   border: 1px solid var(--borde);
@@ -405,6 +461,9 @@ main h2 { margin: 0 0 12px; font-size: 1.3rem; }
   gap: 8px;
   margin: 8px 0 0 28px;
   padding: 6px 10px;
+  /* Fondo propio del tema: el texto vuelve al color normal aunque la tarea tenga un color libre */
+  --texto-tarjeta: var(--texto);
+  color: var(--texto);
   background: var(--anot);
   border-radius: 6px;
   font-size: 0.92rem;

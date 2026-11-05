@@ -61,7 +61,32 @@ function colorTono(hue, tono, esOscuro) {
     : `hsl(${matiz} ${sat}% ${92 - tono * 4}%)`;
 }
 
-// Cierra los menús flotantes (tono y calendario) al hacer clic fuera de su contenedor
+// Color de un tono en formato #rrggbb (el selector de color nativo solo entiende ese formato)
+function tonoHex(hue, tono, esOscuro) {
+  const h = hue ?? 0;
+  const s = (hue == null ? 0 : esOscuro ? 55 : 80) / 100;
+  const l = (esOscuro ? 24 + tono * 3 : 92 - tono * 4) / 100;
+  const a = s * Math.min(l, 1 - l);
+  const f = n => {
+    const k = (n + h / 30) % 12;
+    const c = l - a * Math.max(-1, Math.min(k - 3, 9 - k, 1));
+    return Math.round(255 * c).toString(16).padStart(2, "0");
+  };
+  return `#${f(0)}${f(8)}${f(4)}`;
+}
+
+// Texto negro o blanco, el que mejor contraste tenga sobre un color #rrggbb
+function textoSobre(hex) {
+  const [r, g, b] = [1, 3, 5].map(i => parseInt(hex.slice(i, i + 2), 16));
+  return (r * 299 + g * 587 + b * 114) / 1000 > 140 ? "#111" : "#fff";
+}
+
+// Cierra todos los menús flotantes (color, tres puntos), salvo el indicado
+function cerrarMenus(excepto) {
+  document.querySelectorAll(".menu-flotante").forEach(m => { if (m !== excepto) m.hidden = true; });
+}
+
+// Al hacer clic fuera de un menú flotante, se cierra
 document.addEventListener("click", e => {
   document.querySelectorAll(".menu-flotante").forEach(m => {
     if (!m.parentElement.contains(e.target)) m.hidden = true;
@@ -152,7 +177,7 @@ function aplicarTema(t) {
   tema = t;
   document.documentElement.dataset.tema = t;
   try { localStorage.setItem(TEMA_LOCAL, t); } catch {}
-  $("selector-tema").value = t;
+  $("sw-tema").setAttribute("aria-checked", String(t === "oscuro"));
   render();
 }
 
@@ -160,7 +185,8 @@ function elegirTema(t) {
   aplicarTema(t);
   if (uid) setDoc(refPrefs(), { tema: t }, { merge: true }).catch(alertar);
 }
-$("selector-tema").onchange = e => elegirTema(e.target.value);
+// Interruptor de tema: un solo toque alterna entre oscuro y claro
+$("sw-tema").onclick = () => elegirTema(oscuro() ? "claro" : "oscuro");
 
 function alternarSeccion(contId, btnId, nombre) {
   const c = $(contId);
@@ -174,20 +200,24 @@ $("btn-sec-config").onclick = () => alternarSeccion("contenido-config", "btn-sec
 $("btn-sec-avanzada").onclick = () => alternarSeccion("contenido-avanzada", "btn-sec-avanzada", "Avanzada");
 
 // ---------- Confirmación al eliminar (preferencias en ajustes/prefs) ----------
-const prefs = { confirmarTarea: true, confirmarAnotacion: true }; // true = pregunta antes de eliminar
+// confirmarTarea / confirmarAnotacion: true = pregunta antes de eliminar. espectro: true = color libre en vez de 8 tonos.
+const prefs = { confirmarTarea: true, confirmarAnotacion: true, espectro: false };
 
 function pintarAvanzada() {
   $("chk-conf-tarea").checked = prefs.confirmarTarea;
   $("chk-conf-anot").checked = prefs.confirmarAnotacion;
+  $("chk-espectro").checked = prefs.espectro;
 }
 
 function guardarPref(clave, valor) {
   prefs[clave] = valor;
   pintarAvanzada();
+  if (clave === "espectro") render();
   if (uid) setDoc(refPrefs(), { [clave]: valor }, { merge: true }).catch(alertar);
 }
 $("chk-conf-tarea").onchange = e => guardarPref("confirmarTarea", e.target.checked);
 $("chk-conf-anot").onchange = e => guardarPref("confirmarAnotacion", e.target.checked);
+$("chk-espectro").onchange = e => guardarPref("espectro", e.target.checked);
 
 // Diálogo de confirmación propio. "clave" es la preferencia que permite no volver a preguntar (null = siempre pregunta).
 function confirmar(mensaje, clave, textoBoton = "Eliminar") {
@@ -198,11 +228,17 @@ function confirmar(mensaje, clave, textoBoton = "Eliminar") {
     $("confirmar-ok").textContent = textoBoton;
     $("confirmar-no-mas").checked = false;
     $("confirmar-opcion").hidden = !clave;
-    dlg.returnValue = "";
-    dlg.onclose = () => {
-      const acepto = dlg.returnValue === "ok";
+    // Los botones resuelven directamente (sin esperar el evento "close") y Esc cuenta como cancelar
+    const terminar = acepto => {
+      dlg.close();
       if (acepto && clave && $("confirmar-no-mas").checked) guardarPref(clave, false);
       resolve(acepto);
+    };
+    $("confirmar-ok").onclick = () => terminar(true);
+    $("confirmar-cancelar").onclick = () => terminar(false);
+    dlg.oncancel = e => {
+      e.preventDefault();
+      terminar(false);
     };
     dlg.showModal();
   });
@@ -233,7 +269,10 @@ function iniciarDatos() {
     const d = s.data() || {};
     prefs.confirmarTarea = d.confirmarTarea !== false;
     prefs.confirmarAnotacion = d.confirmarAnotacion !== false;
+    const espectroCambio = prefs.espectro !== (d.espectro === true);
+    prefs.espectro = d.espectro === true;
     pintarAvanzada();
+    if (espectroCambio) render();
     const t = d.tema;
     if (t) {
       if (t !== tema) aplicarTema(t);
@@ -322,6 +361,8 @@ $("form-tarea").onsubmit = e => {
 };
 
 $("orden").onchange = () => renderVista();
+// En PC, hacer clic en el campo de fecha del formulario solo enfoca el texto: se pide el selector
+$("deadline").onclick = () => abrirSelectorFecha($("deadline"));
 
 // ---------- Barra lateral y diálogos ----------
 $("chk-todas").onchange = () => {
@@ -435,8 +476,9 @@ function renderNav() {
     };
     const punto = el("span", "punto");
     punto.style.background = colorTono(c.hue, 2, oscuro());
-    lbl.append(cb, punto, el("span", "nombre", c.nombre), el("span", "conteo", String(pendientes)));
-    fila.append(lbl, menuCategoria(c));
+    const nombreEl = el("span", "nombre", c.nombre);
+    lbl.append(cb, punto, nombreEl, el("span", "conteo", String(pendientes)));
+    fila.append(lbl, menuCategoria(c, nombreEl));
     nav.appendChild(fila);
   });
 
@@ -460,7 +502,8 @@ function renderSelectCategorias() {
   if ([...sel.options].some(o => o.value === previa)) sel.value = previa;
 }
 
-// Botón de tres puntos con un menú desplegable; "items" son las opciones del menú
+// Botón de tres puntos con un menú desplegable; "items" son las opciones del menú.
+// Solo puede haber un menú abierto a la vez.
 function botonMenu(titulo, items) {
   const wrap = el("div", "menu-wrap");
   const btn = botonIcono(ICONO_PUNTOS, "menu-btn", titulo);
@@ -469,6 +512,7 @@ function botonMenu(titulo, items) {
   menu.append(...items);
   btn.onclick = e => {
     e.stopPropagation();
+    cerrarMenus(menu);
     menu.hidden = !menu.hidden;
   };
   wrap.append(btn, menu);
@@ -495,32 +539,64 @@ function opcionAccion(texto, accion, clase) {
   return op;
 }
 
-// Menú de tres puntos de una categoría: cambiar color, cambiar nombre, eliminar
-function menuCategoria(c) {
+// Convierte un texto en un campo editable en el mismo lugar donde está, con botones para guardar (✓) y cancelar (✕).
+// Enter o salir del campo guarda; Esc cancela (en celular no hay Esc, por eso los botones).
+function editarEnLugar(textoEl, valor, maxLength, alGuardar) {
+  cerrarMenus();
+  const caja = el("span", "edit-caja");
+  const inp = el("input", "edit-inline");
+  inp.type = "text";
+  inp.value = valor;
+  if (maxLength) inp.maxLength = maxLength;
+
+  const ok = el("button", "edit-btn edit-ok", "✓");
+  ok.type = "button";
+  ok.title = "Guardar";
+  const cancelar = el("button", "edit-btn edit-cancelar", "✕");
+  cancelar.type = "button";
+  cancelar.title = "Cancelar";
+  caja.append(inp, ok, cancelar);
+
+  let terminado = false;
+  let botonPulsado = false; // el pointerdown del botón llega antes que el blur del campo: así tocar ✕ no guarda
+  const cerrar = guardar => {
+    if (terminado) return;
+    terminado = true;
+    const v = inp.value.trim();
+    caja.replaceWith(textoEl);
+    if (guardar && v && v !== valor) alGuardar(v);
+  };
+  [ok, cancelar].forEach(b => b.addEventListener("pointerdown", () => { botonPulsado = true; }));
+  ok.onclick = () => cerrar(true);
+  cancelar.onclick = () => cerrar(false);
+  inp.onkeydown = e => {
+    if (e.key === "Enter") {
+      e.preventDefault();
+      cerrar(true);
+    } else if (e.key === "Escape") {
+      cerrar(false);
+    }
+  };
+  inp.onblur = () => { if (!botonPulsado) cerrar(true); };
+  textoEl.replaceWith(caja);
+  inp.focus();
+  inp.select();
+}
+
+// Menú de tres puntos de una categoría: cambiar color, cambiar nombre (en la misma fila), eliminar
+function menuCategoria(c, nombreEl) {
   const panelColor = el("div", "menu-panel");
   panelColor.hidden = true;
   panelColor.appendChild(swatches(c.hue, h => updateDoc(refCat(c.id), { hue: h }).catch(alertar)));
 
-  const panelNombre = el("div", "menu-panel");
-  panelNombre.hidden = true;
-  const nombre = el("input");
-  nombre.type = "text";
-  nombre.maxLength = 30;
-  nombre.value = c.nombre;
-  nombre.onchange = () => {
-    const v = nombre.value.trim();
-    if (!v) { nombre.value = c.nombre; return; }
-    updateDoc(refCat(c.id), { nombre: v }).catch(alertar);
-  };
-  panelNombre.appendChild(nombre);
-
-  const paneles = [panelColor, panelNombre];
+  const paneles = [panelColor];
   const n = tareas.filter(t => t.categoriaId === c.id).length;
   return botonMenu("Opciones de la categoría", [
     opcionPanel("Cambiar color", panelColor, paneles),
     panelColor,
-    opcionPanel("Cambiar nombre", panelNombre, paneles),
-    panelNombre,
+    opcionAccion("Cambiar nombre", () => {
+      editarEnLugar(nombreEl, c.nombre, 30, v => updateDoc(refCat(c.id), { nombre: v }).catch(alertar));
+    }),
     opcionAccion("Eliminar", async () => {
       let msg = `¿Mover "${c.nombre}" a la papelera?`;
       if (n) msg += `\nSus ${n} tarea(s) quedarán en la papelera junto con la categoría.`;
@@ -623,33 +699,63 @@ function botonIcono(svg, clase, titulo) {
   return b;
 }
 
-// Círculo con el tono actual; al hacer clic despliega la gama de colores
-function selectorTono(cat, tono, ref) {
+// Selector de color: los 8 tonos de la categoría o, si se activó en Configuración > Avanzada, un espectro libre
+function contenidoColor(hue, tono, colorLibre, ref) {
+  const cont = el("div", "color-contenido");
+
+  if (prefs.espectro) {
+    const inp = el("input", "espectro-input");
+    inp.type = "color";
+    inp.title = "Elegir color";
+    inp.value = colorLibre || tonoHex(hue, tono, oscuro());
+    inp.onchange = () => updateDoc(ref, { colorLibre: inp.value }).catch(alertar);
+    cont.appendChild(inp);
+    if (colorLibre) {
+      cont.appendChild(opcionAccion("Volver a los tonos", () => updateDoc(ref, { colorLibre: null }).catch(alertar)));
+    }
+    return cont;
+  }
+
+  const grilla = el("div", "tono-grid");
+  for (let i = 0; i < TONOS; i++) {
+    const op = el("button", i === tono && !colorLibre ? "tono-op actual" : "tono-op");
+    op.type = "button";
+    op.style.background = colorTono(hue, i, oscuro());
+    op.onclick = () => {
+      if (i === tono && !colorLibre) return;
+      updateDoc(ref, colorLibre ? { tono: i, colorLibre: null } : { tono: i }).catch(alertar);
+    };
+    grilla.appendChild(op);
+  }
+  cont.appendChild(grilla);
+  return cont;
+}
+
+// Círculo con el color actual de la tarea; al hacer clic despliega el selector de color
+function selectorTono(hue, tono, colorLibre, ref) {
   const wrap = el("div", "tono-wrap");
   const btn = el("button", "tono-btn", "*");
   btn.type = "button";
-  btn.title = "Tono de la tarea";
-  btn.style.background = colorTono(cat.hue, tono, oscuro());
+  btn.title = "Color de la tarea";
+  btn.style.background = colorLibre || colorTono(hue, tono, oscuro());
 
   const menu = el("div", "menu-flotante tono-menu");
   menu.hidden = true;
-  for (let i = 0; i < TONOS; i++) {
-    const op = el("button", i === tono ? "tono-op actual" : "tono-op");
-    op.type = "button";
-    op.style.background = colorTono(cat.hue, i, oscuro());
-    op.onclick = () => {
-      if (i !== tono) updateDoc(ref, { tono: i }).catch(alertar);
-    };
-    menu.appendChild(op);
-  }
+  menu.appendChild(contenidoColor(hue, tono, colorLibre, ref));
 
   btn.onclick = e => {
     e.stopPropagation();
+    cerrarMenus(menu);
     menu.hidden = !menu.hidden;
   };
 
   wrap.append(btn, menu);
   return wrap;
+}
+
+// Abre el selector de fecha del navegador. En PC, hacer clic en el campo solo enfoca el texto: hay que pedirlo.
+function abrirSelectorFecha(inp) {
+  try { inp.showPicker(); } catch { /* el navegador ya lo abrió o no lo permite */ }
 }
 
 // Panel de deadline dentro del menú de la tarea: elegir fecha o quitarla
@@ -661,6 +767,7 @@ function panelFecha(t, ref) {
   inp.type = "datetime-local";
   inp.title = "Deadline (hora de Santiago)";
   inp.value = t.deadline ? aInputSantiago(t.deadline) : "";
+  inp.onclick = () => abrirSelectorFecha(inp);
   inp.onchange = () => {
     updateDoc(ref, { deadline: inp.value ? santiagoAUTC(inp.value) : null }).catch(alertar);
   };
@@ -672,44 +779,24 @@ function panelFecha(t, ref) {
   return panel;
 }
 
-// Menú de tres puntos de la tarea: nombre, color, deadline y eliminar
-function menuTarea(t, cat, tono, ref) {
-  const panelNombre = el("div", "menu-panel");
-  panelNombre.hidden = true;
-  const nombre = el("input");
-  nombre.type = "text";
-  nombre.maxLength = 200;
-  nombre.value = t.titulo;
-  nombre.onchange = () => {
-    const v = nombre.value.trim();
-    if (!v) { nombre.value = t.titulo; return; }
-    updateDoc(ref, { titulo: v }).catch(alertar);
-  };
-  panelNombre.appendChild(nombre);
+// Menú de tres puntos de la tarea: nombre (en la misma fila), categoría, color, deadline y eliminar
+function menuTarea(t, cat, tono, ref, tituloEl) {
+  const hue = cat ? cat.hue : null; // sin categoría: tonos grises
 
-  // Sin categoría no tiene matiz: sus tonos son grises (hue null)
-  const hue = cat ? cat.hue : null;
   const panelColor = el("div", "menu-panel");
   panelColor.hidden = true;
-  const grilla = el("div", "tono-grid");
-  for (let i = 0; i < TONOS; i++) {
-    const op = el("button", i === tono ? "tono-op actual" : "tono-op");
-    op.type = "button";
-    op.style.background = colorTono(hue, i, oscuro());
-    op.onclick = () => {
-      if (i !== tono) updateDoc(ref, { tono: i }).catch(alertar);
-    };
-    grilla.appendChild(op);
-  }
-  panelColor.appendChild(grilla);
+  panelColor.appendChild(contenidoColor(hue, tono, t.colorLibre, ref));
 
-  // Mover la tarea a otra categoría (o a "Sin categoría", con id vacío)
+  // Mover la tarea a otra categoría (o a "Sin categoría", con id vacío), mostrando el color de cada una
   const panelCategoria = el("div", "menu-panel");
   panelCategoria.hidden = true;
   const actualId = cat ? cat.id : "";
   [{ id: "", nombre: "Sin categoría" }, ...categoriasActivas()].forEach(c => {
-    const b = el("button", c.id === actualId ? "menu-op actual" : "menu-op", c.nombre);
+    const b = el("button", "menu-op con-punto" + (c.id === actualId ? " actual" : ""));
     b.type = "button";
+    const punto = el("span", "punto");
+    punto.style.background = colorTono(c.hue ?? null, 2, oscuro());
+    b.append(punto, el("span", "", c.nombre));
     b.onclick = () => {
       if (c.id !== actualId) updateDoc(ref, { categoriaId: c.id }).catch(alertar);
     };
@@ -717,29 +804,28 @@ function menuTarea(t, cat, tono, ref) {
   });
 
   const panelDeadline = panelFecha(t, ref);
-  const paneles = [panelNombre, panelCategoria, panelColor, panelDeadline];
-  const items = [
-    opcionPanel("Cambiar nombre", panelNombre, paneles),
-    panelNombre,
+  const paneles = [panelCategoria, panelColor, panelDeadline];
+  return botonMenu("Opciones de la tarea", [
+    opcionAccion("Cambiar nombre", () => {
+      editarEnLugar(tituloEl, t.titulo, 200, v => updateDoc(ref, { titulo: v }).catch(alertar));
+    }),
     opcionPanel("Cambiar categoría", panelCategoria, paneles),
     panelCategoria,
     opcionPanel("Cambiar color", panelColor, paneles),
-    panelColor
-  ];
-  items.push(
+    panelColor,
     opcionPanel("Cambiar deadline", panelDeadline, paneles),
     panelDeadline,
     opcionAccion("Eliminar", async () => {
-      if (await confirmar("¿Eliminar esta tarea?", "confirmarTarea")) deleteDoc(ref).catch(alertar);
+      const msg = "¿Eliminar esta tarea?\nNo se puede deshacer: las tareas no pasan por la papelera.";
+      if (await confirmar(msg, "confirmarTarea")) deleteDoc(ref).catch(alertar);
     }, "peligro-txt")
-  );
-  return botonMenu("Opciones de la tarea", items);
+  ]);
 }
 
 // Tareas con las anotaciones desplegadas (se recuerda mientras la página esté abierta)
 const anotacionesAbiertas = new Set();
 
-// Una anotación con su menú de tres puntos: modificar o eliminar (con confirmación)
+// Una anotación con su casilla de lista y su menú de tres puntos: modificar (en la misma fila) o eliminar
 function filaAnotacion(ref, notas, i) {
   const a = notas[i];
   const fila = el("div", "anotacion" + (a.hecha ? " hecha" : ""));
@@ -752,26 +838,20 @@ function filaAnotacion(ref, notas, i) {
     const nuevas = notas.map((n, j) => (j === i ? { ...n, hecha: check.checked } : n));
     updateDoc(ref, { anotaciones: nuevas }).catch(alertar);
   };
-  fila.append(check, el("span", "anot-texto", a.texto));
 
-  const panelTexto = el("div", "menu-panel");
-  panelTexto.hidden = true;
-  const texto = el("input");
-  texto.type = "text";
-  texto.value = a.texto;
-  texto.onchange = () => {
-    const v = texto.value.trim();
-    if (!v) { texto.value = a.texto; return; }
-    const nuevas = notas.map((n, j) => (j === i ? { ...n, texto: v } : n));
-    updateDoc(ref, { anotaciones: nuevas }).catch(alertar);
-  };
-  panelTexto.appendChild(texto);
+  const textoEl = el("span", "anot-texto", a.texto);
+  fila.append(check, textoEl);
 
   fila.appendChild(botonMenu("Opciones de la anotación", [
-    opcionPanel("Modificar", panelTexto, [panelTexto]),
-    panelTexto,
+    opcionAccion("Modificar", () => {
+      editarEnLugar(textoEl, a.texto, null, v => {
+        const nuevas = notas.map((n, j) => (j === i ? { ...n, texto: v } : n));
+        updateDoc(ref, { anotaciones: nuevas }).catch(alertar);
+      });
+    }),
     opcionAccion("Eliminar", async () => {
-      if (!(await confirmar("¿Eliminar esta anotación?", "confirmarAnotacion"))) return;
+      const msg = "¿Eliminar esta anotación?\nNo se puede deshacer: las anotaciones no pasan por la papelera.";
+      if (!(await confirmar(msg, "confirmarAnotacion"))) return;
       // El diálogo es asíncrono: se vuelve a leer la tarea para no pisar cambios hechos mientras tanto
       const actuales = tareas.find(x => x.id === ref.id)?.anotaciones || notas;
       const idx = actuales.findIndex(n => n.texto === a.texto && n.fecha === a.fecha);
@@ -785,12 +865,15 @@ function crearTarjeta(t) {
   const ref = refTarea(t.id);
   const cat = categorias.find(c => c.id === t.categoriaId);
   const tono = t.tono ?? 0;
+  const hue = cat ? cat.hue : null;
   const vencida = !!t.deadline && !t.hecha && t.deadline < new Date();
 
   const card = el("div", "tarea" + (t.hecha ? " hecha" : "") + (vencida ? " vencida" : ""));
-  card.style.setProperty("--tarea-bg", colorTono(cat ? cat.hue : null, tono, oscuro()));
+  card.style.setProperty("--tarea-bg", t.colorLibre || colorTono(hue, tono, oscuro()));
+  // Con un color libre, el texto pasa a negro o blanco según el contraste
+  if (t.colorLibre) card.style.setProperty("--tarea-texto", textoSobre(t.colorLibre));
 
-  // Fila del nombre: casilla, título con su círculo de tono, categoría, vence y menú de tres puntos
+  // Fila del nombre: casilla, título con su círculo de color, categoría, vence y menú de tres puntos
   const top = el("div", "tarea-top");
   const check = el("input");
   check.type = "checkbox";
@@ -799,8 +882,7 @@ function crearTarjeta(t) {
 
   const titulo = el("span", "titulo", t.titulo);
   const filaNombre = el("div", "titulo-fila");
-  filaNombre.appendChild(titulo);
-  filaNombre.appendChild(selectorTono({ hue: cat ? cat.hue : null }, tono, ref));
+  filaNombre.append(titulo, selectorTono(hue, tono, t.colorLibre, ref));
 
   let badgeTexto = "Sin categoría";
   if (cat) badgeTexto = cat.nombre + (cat.eliminada ? " (papelera)" : "");
@@ -814,7 +896,7 @@ function crearTarjeta(t) {
   const bloqueTitulo = el("div", "titulo-bloque");
   bloqueTitulo.append(filaNombre, badge, vence);
 
-  top.append(check, bloqueTitulo, menuTarea(t, cat, tono, ref));
+  top.append(check, bloqueTitulo, menuTarea(t, cat, tono, ref, titulo));
   card.appendChild(top);
 
   // Anotaciones plegables: el botón muestra u oculta la lista y el formulario

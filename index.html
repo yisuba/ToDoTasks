@@ -53,17 +53,16 @@
 
         <button id="btn-sec-config" class="nav-seccion-btn" type="button" aria-expanded="false">▸ Configuración</button>
         <div id="contenido-config" hidden>
-          <label class="fila-config">Tema:
-            <select id="selector-tema">
-              <option value="oscuro">Oscuro</option>
-              <option value="claro">Claro</option>
-            </select>
-          </label>
+          <div class="fila-config">
+            <span id="etq-tema">Modo oscuro</span>
+            <button id="sw-tema" class="switch" type="button" role="switch" aria-checked="true" aria-labelledby="etq-tema"><span class="switch-bola"></span></button>
+          </div>
 
           <button id="btn-sec-avanzada" class="nav-seccion-btn" type="button" aria-expanded="false">▸ Avanzada</button>
           <div id="contenido-avanzada" hidden>
             <label class="fila-config"><input id="chk-conf-tarea" type="checkbox" checked> Confirmar al eliminar tareas</label>
             <label class="fila-config"><input id="chk-conf-anot" type="checkbox" checked> Confirmar al eliminar anotaciones</label>
+            <label class="fila-config"><input id="chk-espectro" type="checkbox"> Elegir el color de las tareas en un espectro (en vez de 8 tonos)</label>
           </div>
         </div>
       </div>
@@ -108,14 +107,14 @@
 
   <!-- Confirmación al eliminar (con "No volver a preguntar" para tareas y anotaciones) -->
   <dialog id="dlg-confirmar">
-    <form method="dialog">
+    <div>
       <p id="confirmar-texto"></p>
       <label id="confirmar-opcion" class="fila-config"><input id="confirmar-no-mas" type="checkbox"> No volver a preguntar</label>
       <div class="dlg-acciones">
-        <button value="cancel" class="secundario">Cancelar</button>
-        <button id="confirmar-ok" value="ok" class="peligro">Eliminar</button>
+        <button id="confirmar-cancelar" type="button" class="secundario">Cancelar</button>
+        <button id="confirmar-ok" type="button" class="peligro">Eliminar</button>
       </div>
-    </form>
+    </div>
   </dialog>
 
   <script type="module" src="app.js"></script>

@@ -39,11 +39,11 @@ Todo lo del usuario vive bajo `usuarios/{uid}`:
   - `eliminada` (bool). Las categorías en papelera tienen `true`.
   - `creada` (timestamp)
 - `usuarios/{uid}/tareas/{id}`
-  - `titulo` (string), `categoriaId` (id de categoría), `tono` (0 a 7, índice en `TONOS`), `hecha` (bool)
+  - `titulo` (string), `categoriaId` (id de categoría; vacío = "Sin categoría"), `tono` (0 a 7, índice en `TONOS`), `hecha` (bool)
   - `creada` (timestamp), `deadline` (timestamp o null)
-  - `anotaciones` (array de `{ texto, fecha }`)
+  - `anotaciones` (array de `{ texto, fecha, hecha }`; `hecha` es opcional)
 - `usuarios/{uid}/ajustes/prefs`
-  - `tema` ("oscuro" o "claro"), `migrado` (bool)
+  - `tema` ("oscuro" o "claro"), `migrado` (bool), `confirmarTarea` y `confirmarAnotacion` (bool; `false` = no preguntar antes de eliminar; si faltan, se pregunta)
 - `tareas` (raíz): datos de la versión 1. Solo los lee `migrar()` y nunca se escriben. Se pueden borrar desde la consola una vez verificada la migración.
 
 Reglas de Firestore (publicadas en la consola, no están en el repo): solo el correo del dueño puede acceder, y dentro de `usuarios/{uid}` solo el propio `uid`. Si cambias rutas, actualiza las reglas en la consola; si no, la app recibe "Missing or insufficient permissions".
@@ -51,15 +51,16 @@ Reglas de Firestore (publicadas en la consola, no están en el repo): solo el co
 ## Decisiones tomadas
 
 - **Modo oscuro por defecto.** El tema se elige en el desplegable "Configuración > Tema: Oscuro / Claro". Se guarda en `ajustes/prefs` (sincroniza entre dispositivos) y en `localStorage` como copia para el primer pintado.
-- **Barra lateral:** casilla "Todas las tareas" (marca o desmarca todas); sección **Categorías** desplegable con "+ Crear categoría" arriba, una casilla por categoría (con punto de color, conteo de pendientes y un botón ⋮ con las opciones: cambiar color, cambiar nombre y eliminar, que la manda a la papelera); "Papelera" (cambia la vista principal); y sección **Configuración** desplegable con el selector de tema. Todas las casillas empiezan marcadas. Las categorías desmarcadas se guardan en `ocultas` (Set) y en `localStorage` (clave `todotasks-ocultas`), así que se conservan al recargar (F5) en este dispositivo; no se sincronizan entre dispositivos. Destacadas se eliminó por no tener función. No hay botón de cerrar sesión por ahora.
+- **Barra lateral:** casilla "Todas las tareas" (marca o desmarca todas); sección **Categorías** desplegable con "+ Crear categoría" arriba, una fila fija "Sin categoría" (sin menú de tres puntos; sus tareas usan tonos grises) y una casilla por categoría (con punto de color con contorno fino, conteo de pendientes y un botón ⋮ con las opciones: cambiar color, cambiar nombre y eliminar, que la manda a la papelera); "Papelera" (cambia la vista principal); y sección **Configuración** desplegable con el selector de tema. El punto de color lleva un contorno fino blanco en modo oscuro y negro en modo claro (token `--contorno`). Todas las casillas empiezan marcadas. Las categorías desmarcadas se guardan en `ocultas` (Set) y en `localStorage` (clave `todotasks-ocultas`), así que se conservan al recargar (F5) en este dispositivo; no se sincronizan entre dispositivos. Destacadas se eliminó por no tener función. No hay botón de cerrar sesión por ahora.
 - **Título clicable:** vuelve a "Todas las tareas" con todas las categorías marcadas y sale de la papelera.
 - **Menú ☰:** muestra u oculta la barra lateral. En computador empieza abierto; en celular (700 px o menos) empieza cerrado y se abre como panel encima del contenido, y se cierra al tocar fuera. No se guarda entre recargas.
 - **Vista Papelera:** muestra las categorías en papelera (Restaurar / Eliminar definitivamente) y solo las tareas de esas categorías. Oculta el formulario de nueva tarea y la fila de orden.
 - **Categorías por usuario, editables.** Las tareas guardan el id de categoría, así que renombrar no rompe nada. Borrar manda la categoría a la papelera (`eliminada: true`) tras confirmar. Las tareas de una categoría en papelera no aparecen en la vista normal. Al eliminar definitivamente, sus tareas quedan "Sin categoría" y se muestran en la vista normal.
 - **Tonos por tarea.** Cada tarea elige uno de 8 tonos dentro del matiz de su categoría. En la tarjeta se ve un círculo (`button.tono-btn`) con el tono actual; al hacer clic despliega una cuadrícula de 4 columnas (`.tono-menu`) solo con colores, sin números. Los colores se generan con HSL: claro usa luminosidad 92 a 64 con saturación 80; oscuro usa 24 a 45 con saturación 55. Cambiar el matiz de la categoría actualiza todas sus tareas. El círculo (con un asterisco blanco y borde blanco) va en la fila del nombre, a su derecha; la categoría va debajo del nombre.
-- **Deadline opcional, en hora de Santiago.** Se guarda como timestamp (instante UTC). Al ingresar, se convierte la hora de Santiago con `Intl` (`santiagoAUTC`). La tarjeta muestra debajo de la categoría "Vence: sáb 7 nov, 18:00 hrs" (formato de 24 horas, con el sufijo "hrs"). El deadline se cambia o quita desde el menú de tres puntos de la tarea ("Cambiar deadline"). Las vencidas y no hechas tienen borde rojo.
-- **Menú de tres puntos de la tarea:** cambiar nombre, cambiar color (la misma gama de tonos), cambiar deadline y eliminar. Eliminar pide confirmación.
-- **Anotaciones plegables:** cada tarea tiene el botón "▸ Anotaciones (n)" que muestra u oculta la lista y el formulario para agregar. Cada anotación tiene su propio menú de tres puntos: modificar o eliminar (con confirmación). Se recuerda qué tareas están desplegadas mientras la página esté abierta.
+- **Deadline opcional, en hora de Santiago.** Se guarda como timestamp (instante UTC). Al ingresar, se convierte la hora de Santiago con `Intl` (`santiagoAUTC`). La tarjeta muestra debajo de la categoría "Vence: sáb 7 nov, 18:00 hrs" (formato de 24 horas, con el sufijo "hrs"). El deadline se cambia o quita desde el menú de tres puntos de la tarea ("Cambiar deadline"). Las vencidas y no hechas tienen borde rojo; el texto "Vencida:" conserva el color normal del título.
+- **Menú de tres puntos de la tarea:** cambiar nombre, cambiar categoría (incluye "Sin categoría"), cambiar color (la misma gama de tonos), cambiar deadline y eliminar. Eliminar pide confirmación.
+- **Anotaciones plegables:** cada tarea tiene el botón "▸ Anotaciones (n)" que muestra u oculta la lista y el formulario para agregar. Cada anotación tiene una casilla para marcarla como lista (se tacha, como las tareas) y su propio menú de tres puntos: modificar o eliminar (con confirmación). Se recuerda qué tareas están desplegadas mientras la página esté abierta.
+- **Confirmación al eliminar:** un diálogo propio (`#dlg-confirmar`, función `confirmar()`) reemplaza a `confirm()`. Para tareas y anotaciones muestra la casilla "No volver a preguntar", que guarda la preferencia en `ajustes/prefs`; se puede reactivar en Configuración > Avanzada. Las categorías (mover a la papelera y eliminar definitivamente) siempre piden confirmación. Al confirmar la eliminación de una anotación se vuelve a leer la tarea, para no pisar cambios hechos mientras el diálogo estaba abierto.
 - **Orden predeterminado: deadline próximo primero** (dentro de cada lista, la más próxima arriba; sin deadline al final). La otra opción es "Más recientes". La fila "Ordenar por" va alineada a la izquierda, debajo de una línea separadora.
 - **Migración:** `migrar()` copia las tareas de la raíz a la estructura nueva una sola vez (controlada por `migrado`).
 
@@ -69,10 +70,13 @@ Reglas de Firestore (publicadas en la consola, no están en el repo): solo el co
 - No usar emojis en la interfaz. Los iconos van en SVG en línea (`ICONO_PUNTOS` en app.js) o con símbolos de texto simples (☰, ✎, ✕).
 - Nunca insertar datos del usuario con `innerHTML` (interpreta el texto como HTML, y un texto malicioso podría ejecutar código). Usar `el()`, una función de `app.js` que crea el elemento y pone el texto tal cual con `textContent`.
 - Los errores de Firestore se muestran con `alertar`.
+- Todo color que cambie entre modo claro y oscuro va como token (variable CSS) en las dos secciones del inicio de `style.css` (`:root` y `[data-tema="claro"]`); las reglas solo usan `var(--token)`. Excepción: el círculo de tono de la tarea es siempre blanco.
 
 ## Pendientes y limitaciones conocidas
 
-- Revisar si hace falta confirmar la eliminación de tareas y anotaciones, porque ya hay dos toques (abrir el menú de tres puntos y elegir "Eliminar"). Las categorías siempre piden confirmación.
+- Más ajustes de personalización en Configuración > Avanzada (por definir cuáles). Son campos en `ajustes/prefs`: no pesan en cómputo, almacenamiento ni hosting.
+- Selección por pulsación larga (mantener pulsada una tarea para abrir su menú o seleccionar varias): se puede detectar con eventos de puntero y un temporizador de unos 500 ms, pero en celular choca con la selección de texto y el desplazamiento, y en iOS no existe el evento `contextmenu`; habría que desactivar la selección de texto en las tarjetas. Dejado para escalamiento futuro; en PC bastaría el clic derecho.
+- Ideas por evaluar: instalar como app (PWA) con avisos de deadlines; deshacer en vez de confirmar al eliminar; colores de tema con `light-dark()` (una sola definición por token, requiere navegadores recientes); buscar y filtrar; reordenar arrastrando; subtareas; vista de calendario.
 - Subir archivos (jpg, pdf, mp4, etc.): límite de 10 MB por archivo y 5 archivos por persona (propuesta, por confirmar). Para uso personal, almacenamiento en Google (Firebase Storage o Google Cloud Storage, a confirmar: puede requerir el plan Blaze). Para otra persona hace falta una opción gratuita, por definir. Hoy las reglas de Firestore solo dejan entrar al correo del dueño.
 - No hay pruebas automatizadas; la verificación es manual en el celular y el computador.
 - Si la migración se ejecuta en dos dispositivos al mismo tiempo, podría duplicar tareas. Para un uso personal, es un riesgo bajo.

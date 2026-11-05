@@ -40,6 +40,8 @@ function guardarOcultas() {
   try { localStorage.setItem(OCULTAS_LOCAL, JSON.stringify([...ocultas])); } catch {}
 }
 let ocultas = cargarOcultas();
+// Id del filtro fijo "Sin categoría" (tareas con categoriaId vacío o cuya categoría ya no existe)
+const SIN_CAT = "sin-categoria";
 let vista = "tareas";      // "tareas" o "papelera"
 
 function leerTemaLocal() {
@@ -50,10 +52,13 @@ const oscuro = () => tema === "oscuro";
 
 // ---------- Colores ----------
 // Tonos de una misma familia: mismo matiz, distinta luminosidad (más amplia que antes)
+// Sin matiz (hue null, tareas sin categoría) se usa una escala de grises
 function colorTono(hue, tono, esOscuro) {
+  const matiz = hue ?? 0;
+  const sat = hue == null ? 0 : esOscuro ? 55 : 80;
   return esOscuro
-    ? `hsl(${hue} 55% ${24 + tono * 3}%)`
-    : `hsl(${hue} 80% ${92 - tono * 4}%)`;
+    ? `hsl(${matiz} ${sat}% ${24 + tono * 3}%)`
+    : `hsl(${matiz} ${sat}% ${92 - tono * 4}%)`;
 }
 
 // Cierra los menús flotantes (tono y calendario) al hacer clic fuera de su contenedor
@@ -166,6 +171,42 @@ function alternarSeccion(contId, btnId, nombre) {
 }
 $("btn-sec-categorias").onclick = () => alternarSeccion("contenido-categorias", "btn-sec-categorias", "Categorías");
 $("btn-sec-config").onclick = () => alternarSeccion("contenido-config", "btn-sec-config", "Configuración");
+$("btn-sec-avanzada").onclick = () => alternarSeccion("contenido-avanzada", "btn-sec-avanzada", "Avanzada");
+
+// ---------- Confirmación al eliminar (preferencias en ajustes/prefs) ----------
+const prefs = { confirmarTarea: true, confirmarAnotacion: true }; // true = pregunta antes de eliminar
+
+function pintarAvanzada() {
+  $("chk-conf-tarea").checked = prefs.confirmarTarea;
+  $("chk-conf-anot").checked = prefs.confirmarAnotacion;
+}
+
+function guardarPref(clave, valor) {
+  prefs[clave] = valor;
+  pintarAvanzada();
+  if (uid) setDoc(refPrefs(), { [clave]: valor }, { merge: true }).catch(alertar);
+}
+$("chk-conf-tarea").onchange = e => guardarPref("confirmarTarea", e.target.checked);
+$("chk-conf-anot").onchange = e => guardarPref("confirmarAnotacion", e.target.checked);
+
+// Diálogo de confirmación propio. "clave" es la preferencia que permite no volver a preguntar (null = siempre pregunta).
+function confirmar(mensaje, clave, textoBoton = "Eliminar") {
+  if (clave && prefs[clave] === false) return Promise.resolve(true);
+  return new Promise(resolve => {
+    const dlg = $("dlg-confirmar");
+    $("confirmar-texto").textContent = mensaje;
+    $("confirmar-ok").textContent = textoBoton;
+    $("confirmar-no-mas").checked = false;
+    $("confirmar-opcion").hidden = !clave;
+    dlg.returnValue = "";
+    dlg.onclose = () => {
+      const acepto = dlg.returnValue === "ok";
+      if (acepto && clave && $("confirmar-no-mas").checked) guardarPref(clave, false);
+      resolve(acepto);
+    };
+    dlg.showModal();
+  });
+}
 
 // ---------- Sesión ----------
 $("btn-login").onclick = () => signInWithPopup(auth, provider).catch(e => alert(e.message));
@@ -189,7 +230,11 @@ onAuthStateChanged(auth, user => {
 
 function iniciarDatos() {
   unsubs.push(onSnapshot(refPrefs(), s => {
-    const t = s.data()?.tema;
+    const d = s.data() || {};
+    prefs.confirmarTarea = d.confirmarTarea !== false;
+    prefs.confirmarAnotacion = d.confirmarAnotacion !== false;
+    pintarAvanzada();
+    const t = d.tema;
     if (t) {
       if (t !== tema) aplicarTema(t);
     } else {
@@ -257,8 +302,7 @@ async function migrar() {
 $("form-tarea").onsubmit = e => {
   e.preventDefault();
   try {
-    const categoriaId = $("categoria").value;
-    if (!categoriaId) { alert("Elige una categoría"); return; }
+    const categoriaId = $("categoria").value; // vacío = "Sin categoría"
     const valorDeadline = $("deadline").value;
     // Sin await: la promesa de Firestore solo se resuelve al confirmar el servidor y con mala red se cuelga.
     // La tarea aparece igual al instante por el listener (escritura local).
@@ -282,7 +326,7 @@ $("orden").onchange = () => renderVista();
 // ---------- Barra lateral y diálogos ----------
 $("chk-todas").onchange = () => {
   const marcar = $("chk-todas").checked;
-  ocultas = new Set(marcar ? [] : categoriasActivas().map(c => c.id));
+  ocultas = new Set(marcar ? [] : idsFiltro());
   guardarOcultas();
   vista = "tareas";
   render();
@@ -332,27 +376,51 @@ function render() {
 
 const porAntiguedad = (a, b) => msDe(a.creada) - msDe(b.creada);
 const categoriasActivas = () => categorias.filter(c => !c.eliminada).sort(porAntiguedad);
+// Ids de todos los filtros de la barra: "Sin categoría" y las categorías activas
+const idsFiltro = () => [SIN_CAT, ...categoriasActivas().map(c => c.id)];
 
-// Una tarea se muestra si su categoría está marcada (o no tiene categoría) y no está en papelera
+// Una tarea se muestra si su categoría está marcada (sin categoría: si "Sin categoría" lo está) y no está en papelera
 function esVisible(t) {
   const c = categorias.find(x => x.id === t.categoriaId);
-  if (!c) return true;
+  if (!c) return !ocultas.has(SIN_CAT);
   if (c.eliminada) return false;
   return !ocultas.has(c.id);
 }
 
+// Fila fija "Sin categoría": no se puede renombrar, cambiar de color ni eliminar
+function filaSinCategoria() {
+  const pendientes = tareas.filter(t => !categorias.some(c => c.id === t.categoriaId) && !t.hecha).length;
+  const fila = el("div", "nav-item-cat");
+  const lbl = el("label", "nav-item");
+  const cb = el("input");
+  cb.type = "checkbox";
+  cb.checked = !ocultas.has(SIN_CAT);
+  cb.onchange = () => {
+    if (cb.checked) ocultas.delete(SIN_CAT); else ocultas.add(SIN_CAT);
+    guardarOcultas();
+    vista = "tareas";
+    render();
+  };
+  const punto = el("span", "punto");
+  punto.style.background = colorTono(null, 2, oscuro());
+  lbl.append(cb, punto, el("span", "nombre", "Sin categoría"), el("span", "conteo", String(pendientes)));
+  fila.append(lbl, el("span", "menu-espacio"));
+  return fila;
+}
+
 function renderNav() {
-  const activas = categoriasActivas();
-  const visibles = activas.filter(c => !ocultas.has(c.id));
+  const ids = idsFiltro();
+  const visibles = ids.filter(id => !ocultas.has(id));
 
   const chk = $("chk-todas");
-  chk.checked = activas.length > 0 && visibles.length === activas.length;
-  chk.indeterminate = visibles.length > 0 && visibles.length < activas.length;
+  chk.checked = visibles.length === ids.length;
+  chk.indeterminate = visibles.length > 0 && visibles.length < ids.length;
   $("cnt-todas").textContent = String(tareas.filter(t => !t.hecha && esVisible(t)).length);
 
   const nav = $("nav-categorias");
   nav.innerHTML = "";
-  activas.forEach(c => {
+  nav.appendChild(filaSinCategoria());
+  categoriasActivas().forEach(c => {
     const pendientes = tareas.filter(t => t.categoriaId === c.id && !t.hecha).length;
     const fila = el("div", "nav-item-cat");
     const lbl = el("label", "nav-item");
@@ -381,13 +449,15 @@ function renderSelectCategorias() {
   const sel = $("categoria");
   const previa = sel.value;
   sel.innerHTML = "";
+  const sin = el("option", "", "Sin categoría");
+  sin.value = "";
+  sel.appendChild(sin);
   categoriasActivas().forEach(c => {
     const o = el("option", "", c.nombre);
     o.value = c.id;
     sel.appendChild(o);
   });
   if ([...sel.options].some(o => o.value === previa)) sel.value = previa;
-  $("btn-agregar").disabled = sel.options.length === 0;
 }
 
 // Botón de tres puntos con un menú desplegable; "items" son las opciones del menú
@@ -451,10 +521,10 @@ function menuCategoria(c) {
     panelColor,
     opcionPanel("Cambiar nombre", panelNombre, paneles),
     panelNombre,
-    opcionAccion("Eliminar", () => {
+    opcionAccion("Eliminar", async () => {
       let msg = `¿Mover "${c.nombre}" a la papelera?`;
       if (n) msg += `\nSus ${n} tarea(s) quedarán en la papelera junto con la categoría.`;
-      if (confirm(msg)) updateDoc(refCat(c.id), { eliminada: true }).catch(alertar);
+      if (await confirmar(msg, null, "Mover a la papelera")) updateDoc(refCat(c.id), { eliminada: true }).catch(alertar);
     }, "peligro-txt")
   ]);
 }
@@ -468,11 +538,11 @@ function filaPapelera(c) {
   restaurar.onclick = () => updateDoc(refCat(c.id), { eliminada: false }).catch(alertar);
 
   const eliminar = el("button", "peligro pequeno", "Eliminar definitivamente");
-  eliminar.onclick = () => {
+  eliminar.onclick = async () => {
     const n = tareas.filter(t => t.categoriaId === c.id).length;
     let msg = `¿Eliminar definitivamente "${c.nombre}"? No se puede deshacer.`;
     if (n) msg += `\nSus ${n} tarea(s) quedarán sin categoría.`;
-    if (confirm(msg)) deleteDoc(refCat(c.id)).catch(alertar);
+    if (await confirmar(msg, null, "Eliminar definitivamente")) deleteDoc(refCat(c.id)).catch(alertar);
   };
 
   fila.append(restaurar, eliminar);
@@ -520,9 +590,9 @@ function renderVista() {
     return;
   }
 
-  const activas = categoriasActivas();
-  const visibles = activas.filter(c => !ocultas.has(c.id));
-  if (visibles.length === activas.length) {
+  const ids = idsFiltro();
+  const visibles = ids.filter(id => !ocultas.has(id));
+  if (visibles.length === ids.length) {
     $("titulo-vista").textContent = "Todas las tareas";
   } else if (visibles.length === 0) {
     $("titulo-vista").textContent = "Ninguna categoría marcada";
@@ -617,34 +687,50 @@ function menuTarea(t, cat, tono, ref) {
   };
   panelNombre.appendChild(nombre);
 
+  // Sin categoría no tiene matiz: sus tonos son grises (hue null)
+  const hue = cat ? cat.hue : null;
   const panelColor = el("div", "menu-panel");
   panelColor.hidden = true;
-  if (cat) {
-    const grilla = el("div", "tono-grid");
-    for (let i = 0; i < TONOS; i++) {
-      const op = el("button", i === tono ? "tono-op actual" : "tono-op");
-      op.type = "button";
-      op.style.background = colorTono(cat.hue, i, oscuro());
-      op.onclick = () => {
-        if (i !== tono) updateDoc(ref, { tono: i }).catch(alertar);
-      };
-      grilla.appendChild(op);
-    }
-    panelColor.appendChild(grilla);
+  const grilla = el("div", "tono-grid");
+  for (let i = 0; i < TONOS; i++) {
+    const op = el("button", i === tono ? "tono-op actual" : "tono-op");
+    op.type = "button";
+    op.style.background = colorTono(hue, i, oscuro());
+    op.onclick = () => {
+      if (i !== tono) updateDoc(ref, { tono: i }).catch(alertar);
+    };
+    grilla.appendChild(op);
   }
+  panelColor.appendChild(grilla);
+
+  // Mover la tarea a otra categoría (o a "Sin categoría", con id vacío)
+  const panelCategoria = el("div", "menu-panel");
+  panelCategoria.hidden = true;
+  const actualId = cat ? cat.id : "";
+  [{ id: "", nombre: "Sin categoría" }, ...categoriasActivas()].forEach(c => {
+    const b = el("button", c.id === actualId ? "menu-op actual" : "menu-op", c.nombre);
+    b.type = "button";
+    b.onclick = () => {
+      if (c.id !== actualId) updateDoc(ref, { categoriaId: c.id }).catch(alertar);
+    };
+    panelCategoria.appendChild(b);
+  });
 
   const panelDeadline = panelFecha(t, ref);
-  const paneles = [panelNombre, panelColor, panelDeadline];
+  const paneles = [panelNombre, panelCategoria, panelColor, panelDeadline];
   const items = [
     opcionPanel("Cambiar nombre", panelNombre, paneles),
-    panelNombre
+    panelNombre,
+    opcionPanel("Cambiar categoría", panelCategoria, paneles),
+    panelCategoria,
+    opcionPanel("Cambiar color", panelColor, paneles),
+    panelColor
   ];
-  if (cat) items.push(opcionPanel("Cambiar color", panelColor, paneles), panelColor);
   items.push(
     opcionPanel("Cambiar deadline", panelDeadline, paneles),
     panelDeadline,
-    opcionAccion("Eliminar", () => {
-      if (confirm("¿Eliminar esta tarea?")) deleteDoc(ref).catch(alertar);
+    opcionAccion("Eliminar", async () => {
+      if (await confirmar("¿Eliminar esta tarea?", "confirmarTarea")) deleteDoc(ref).catch(alertar);
     }, "peligro-txt")
   );
   return botonMenu("Opciones de la tarea", items);
@@ -656,8 +742,17 @@ const anotacionesAbiertas = new Set();
 // Una anotación con su menú de tres puntos: modificar o eliminar (con confirmación)
 function filaAnotacion(ref, notas, i) {
   const a = notas[i];
-  const fila = el("div", "anotacion");
-  fila.appendChild(el("span", "anot-texto", a.texto));
+  const fila = el("div", "anotacion" + (a.hecha ? " hecha" : ""));
+
+  // Casilla para marcar la anotación como lista (se tacha, como las tareas)
+  const check = el("input");
+  check.type = "checkbox";
+  check.checked = !!a.hecha;
+  check.onchange = () => {
+    const nuevas = notas.map((n, j) => (j === i ? { ...n, hecha: check.checked } : n));
+    updateDoc(ref, { anotaciones: nuevas }).catch(alertar);
+  };
+  fila.append(check, el("span", "anot-texto", a.texto));
 
   const panelTexto = el("div", "menu-panel");
   panelTexto.hidden = true;
@@ -675,10 +770,12 @@ function filaAnotacion(ref, notas, i) {
   fila.appendChild(botonMenu("Opciones de la anotación", [
     opcionPanel("Modificar", panelTexto, [panelTexto]),
     panelTexto,
-    opcionAccion("Eliminar", () => {
-      if (confirm("¿Eliminar esta anotación?")) {
-        updateDoc(ref, { anotaciones: notas.filter((_, j) => j !== i) }).catch(alertar);
-      }
+    opcionAccion("Eliminar", async () => {
+      if (!(await confirmar("¿Eliminar esta anotación?", "confirmarAnotacion"))) return;
+      // El diálogo es asíncrono: se vuelve a leer la tarea para no pisar cambios hechos mientras tanto
+      const actuales = tareas.find(x => x.id === ref.id)?.anotaciones || notas;
+      const idx = actuales.findIndex(n => n.texto === a.texto && n.fecha === a.fecha);
+      if (idx >= 0) updateDoc(ref, { anotaciones: actuales.filter((_, j) => j !== idx) }).catch(alertar);
     }, "peligro-txt")
   ]));
   return fila;
@@ -691,7 +788,7 @@ function crearTarjeta(t) {
   const vencida = !!t.deadline && !t.hecha && t.deadline < new Date();
 
   const card = el("div", "tarea" + (t.hecha ? " hecha" : "") + (vencida ? " vencida" : ""));
-  if (cat) card.style.setProperty("--tarea-bg", colorTono(cat.hue, tono, oscuro()));
+  card.style.setProperty("--tarea-bg", colorTono(cat ? cat.hue : null, tono, oscuro()));
 
   // Fila del nombre: casilla, título con su círculo de tono, categoría, vence y menú de tres puntos
   const top = el("div", "tarea-top");
@@ -703,7 +800,7 @@ function crearTarjeta(t) {
   const titulo = el("span", "titulo", t.titulo);
   const filaNombre = el("div", "titulo-fila");
   filaNombre.appendChild(titulo);
-  if (cat) filaNombre.appendChild(selectorTono(cat, tono, ref));
+  filaNombre.appendChild(selectorTono({ hue: cat ? cat.hue : null }, tono, ref));
 
   let badgeTexto = "Sin categoría";
   if (cat) badgeTexto = cat.nombre + (cat.eliminada ? " (papelera)" : "");

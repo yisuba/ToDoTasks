@@ -1,4 +1,5 @@
-/* Colores por tema: oscuro por defecto; [data-tema="claro"] en <html> lo cambia */
+/* Tokens de tema: todo lo que cambia entre oscuro y claro vive aquí como variables CSS.
+   Oscuro por defecto; [data-tema="claro"] en <html> los reemplaza. El resto del CSS solo usa var(--token). */
 :root {
   color-scheme: dark;
   --bg: #15161a;
@@ -15,6 +16,7 @@
   --badge: rgba(255, 255, 255, 0.12);
   --activo: rgba(109, 141, 255, 0.25);
   --hover: rgba(255, 255, 255, 0.06);
+  --contorno: #fff;
 }
 
 [data-tema="claro"] {
@@ -33,6 +35,7 @@
   --badge: rgba(0, 0, 0, 0.08);
   --activo: #d3e3fd;
   --hover: rgba(0, 0, 0, 0.05);
+  --contorno: #000;
 }
 
 * { box-sizing: border-box; }
@@ -126,12 +129,15 @@ input, select {
   width: 12px;
   height: 12px;
   border-radius: 50%;
+  border: 1px solid var(--contorno);
   flex: 0 0 12px;
 }
+.menu-espacio { flex: 0 0 32px; }
 
 /* Contenido de los desplegables de la barra, levemente a la derecha de su botón */
 #contenido-categorias,
-#contenido-config { padding-left: 12px; }
+#contenido-config,
+#contenido-avanzada { padding-left: 12px; }
 
 .nav-seccion {
   margin: 18px 16px 6px;
@@ -214,7 +220,6 @@ main h2 { margin: 0 0 12px; font-size: 1.3rem; }
 .titulo-bloque .titulo { flex: none; }
 
 .vence { font-size: 0.85rem; font-weight: 600; color: var(--texto); }
-.vence.vencida-txt { color: var(--peligro); }
 
 /* Calendario: solo el icono, con un campo de fecha invisible encima para abrir el selector */
 .cal-btn {
@@ -273,6 +278,7 @@ main h2 { margin: 0 0 12px; font-size: 1.3rem; }
 }
 .menu-op:hover { background: var(--hover); }
 .menu-op.peligro-txt { color: var(--peligro); }
+.menu-op.actual { font-weight: 700; }
 
 /* Categoría en la barra: nombre + botón de tres puntos */
 .nav-item-cat {
@@ -323,6 +329,16 @@ main h2 { margin: 0 0 12px; font-size: 1.3rem; }
 .anot-panel .anotacion,
 .anot-panel .nueva-anotacion { margin-left: 0; }
 .anot-texto { flex: 1; min-width: 0; word-break: break-word; }
+.anotacion input[type="checkbox"] {
+  width: 16px;
+  height: 16px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  flex: 0 0 16px;
+  accent-color: var(--acento);
+}
+.anotacion.hecha .anot-texto { text-decoration: line-through; color: var(--muted); }
 
 .tono-wrap { position: relative; display: inline-flex; }
 .tono-btn {
@@ -589,3 +605,17 @@ main .separador { margin: 12px 0; }
   font-size: 0.95rem;
 }
 .fila-config select { font-size: 0.95rem; }
+.fila-config input[type="checkbox"] {
+  width: 16px;
+  height: 16px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  flex: 0 0 16px;
+  accent-color: var(--acento);
+  cursor: pointer;
+}
+
+/* Diálogo de confirmación */
+#dlg-confirmar p { margin: 0 0 12px; white-space: pre-line; }
+#dlg-confirmar .fila-config { padding: 0 0 12px; }

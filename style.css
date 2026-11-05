@@ -287,7 +287,7 @@ main h2 { margin: 0 0 12px; font-size: 1.3rem; }
 .menu-btn {
   padding: 4px 8px;
   background: transparent;
-  color: var(--muted);
+  color: var(--texto);
   line-height: 0;
 }
 .menu-btn:hover { background: var(--hover); color: var(--texto); }
@@ -314,12 +314,11 @@ main h2 { margin: 0 0 12px; font-size: 1.3rem; }
   margin: 6px 0 0 28px;
   padding: 4px 0;
   background: transparent;
-  color: var(--muted);
+  color: var(--texto);
   font-size: 0.9rem;
   font-weight: 600;
   text-align: left;
 }
-.anot-toggle:hover { color: var(--texto); }
 .anot-panel { margin-left: 28px; }
 .anot-panel .anotacion,
 .anot-panel .nueva-anotacion { margin-left: 0; }

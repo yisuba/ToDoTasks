@@ -30,7 +30,16 @@ let tareas = [];
 let unsubs = [];
 let tema = leerTemaLocal();
 let hueNuevo = HUES[0];
-let ocultas = new Set();   // ids de categorías desmarcadas en la barra (por defecto, ninguna)
+// Categorías desmarcadas en la barra. Se guardan en este dispositivo para conservarlas al recargar (F5).
+const OCULTAS_LOCAL = "todotasks-ocultas";
+function cargarOcultas() {
+  try { return new Set(JSON.parse(localStorage.getItem(OCULTAS_LOCAL)) || []); }
+  catch { return new Set(); }
+}
+function guardarOcultas() {
+  try { localStorage.setItem(OCULTAS_LOCAL, JSON.stringify([...ocultas])); } catch {}
+}
+let ocultas = cargarOcultas();
 let vista = "tareas";      // "tareas" o "papelera"
 
 function leerTemaLocal() {
@@ -274,11 +283,12 @@ $("orden").onchange = () => renderVista();
 $("chk-todas").onchange = () => {
   const marcar = $("chk-todas").checked;
   ocultas = new Set(marcar ? [] : categoriasActivas().map(c => c.id));
+  guardarOcultas();
   vista = "tareas";
   render();
 };
 $("nav-papelera").onclick = () => { vista = "papelera"; render(); };
-$("titulo-app").onclick = () => { ocultas = new Set(); vista = "tareas"; render(); };
+$("titulo-app").onclick = () => { ocultas = new Set(); guardarOcultas(); vista = "tareas"; render(); };
 $("btn-menu").onclick = e => {
   e.stopPropagation();
   const c = $("contenido-barra");
@@ -351,6 +361,7 @@ function renderNav() {
     cb.checked = !ocultas.has(c.id);
     cb.onchange = () => {
       if (cb.checked) ocultas.delete(c.id); else ocultas.add(c.id);
+      guardarOcultas();
       vista = "tareas";
       render();
     };

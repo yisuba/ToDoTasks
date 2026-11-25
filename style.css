@@ -1,41 +1,60 @@
 /* Tokens de tema: todo lo que cambia entre oscuro y claro vive aquí como variables CSS.
    Oscuro por defecto; [data-tema="claro"] en <html> los reemplaza. El resto del CSS solo usa var(--token). */
+/* Tokens de tema: todo lo que cambia entre oscuro y claro vive aquí como variables CSS.
+   Oscuro por defecto; [data-tema="claro"] en <html> los reemplaza. El resto del CSS solo usa var(--token).
+   Diseño "Retro": oscuro = paleta de consola de 4 verdes; claro = "Platino" (gris y blanco con bordes negros). */
 :root {
   color-scheme: dark;
-  --bg: #15161a;
-  --texto: #eceef3;
-  --tarjeta: #1f2127;
-  --borde: #3a3e4a;
-  --muted: #9097a6;
-  --acento: #6d8dff;
-  --acento-txt: #0d1020;
-  --anot: #2a2d36;
-  --input: #1b1d22;
-  --peligro: #e5484d;
-  --gris: #5c6170;
-  --badge: rgba(255, 255, 255, 0.12);
-  --activo: rgba(109, 141, 255, 0.25);
-  --hover: rgba(255, 255, 255, 0.06);
-  --contorno: #fff;
+  --bg: #071A07;
+  --escritorio: repeating-linear-gradient(0deg, rgba(155, 188, 15, 0.05) 0 1px, transparent 1px 3px);
+  --texto: #9BBC0F;
+  --tarjeta: #0F380F;
+  --borde: #8BAC0F;
+  --muted: #8BAC0F;
+  --acento: #9BBC0F;
+  --acento-txt: #0F380F;
+  --anot: #0B2E0B;
+  --input: #071A07;
+  --peligro: #FF6B5A;
+  --rayas: rgba(255, 90, 70, 0.28);
+  --gris: #306230;
+  --badge: rgba(155, 188, 15, 0.16);
+  --activo: #9BBC0F;
+  --activo-txt: #0F380F;
+  --hover: rgba(155, 188, 15, 0.14);
+  --contorno: #9BBC0F;
+  --sombra: #020A02;
+  --barra-titulo: #9BBC0F;
+  --titulo-fondo: #9BBC0F;
+  --titulo-txt: #0F380F;
+  --tarea-txt: #EAF6C8;
 }
 
 [data-tema="claro"] {
   color-scheme: light;
-  --bg: #f4f5f7;
-  --texto: #222;
-  --tarjeta: #fff;
-  --borde: #ccc;
-  --muted: #6b7080;
-  --acento: #3b6cf6;
-  --acento-txt: #fff;
-  --anot: #f3f4f7;
-  --input: #fff;
-  --peligro: #e5484d;
-  --gris: #8a8f9c;
-  --badge: rgba(0, 0, 0, 0.08);
-  --activo: #d3e3fd;
-  --hover: rgba(0, 0, 0, 0.05);
+  --bg: #C3C8CE;
+  --escritorio: radial-gradient(#8E949B 1px, transparent 1.5px) 0 0 / 5px 5px;
+  --texto: #111111;
+  --tarjeta: #FFFFFF;
+  --borde: #111111;
+  --muted: #555555;
+  --acento: #111111;
+  --acento-txt: #FFFFFF;
+  --anot: #F2F2F2;
+  --input: #FFFFFF;
+  --peligro: #B3121A;
+  --rayas: rgba(179, 18, 26, 0.13);
+  --gris: #8A8F9C;
+  --badge: rgba(0, 0, 0, 0.07);
+  --activo: #111111;
+  --activo-txt: #FFFFFF;
+  --hover: rgba(0, 0, 0, 0.06);
   --contorno: #000;
+  --sombra: #111111;
+  --barra-titulo: repeating-linear-gradient(180deg, #111 0 1px, #fff 1px 3px);
+  --titulo-fondo: #FFFFFF;
+  --titulo-txt: #111111;
+  --tarea-txt: #111111;
 }
 
 * { box-sizing: border-box; }
@@ -678,3 +697,153 @@ main .separador { margin: 12px 0; }
 /* Diálogo de confirmación */
 #dlg-confirmar p { margin: 0 0 12px; white-space: pre-line; }
 #dlg-confirmar .fila-config { padding: 0 0 12px; }
+
+/* ================= Diseño Retro (ventanas, bordes duros, tipografía pixelada) =================
+   Va al final para imponerse a las reglas anteriores. Solo usa tokens del inicio del archivo. */
+body {
+  font-family: "IBM Plex Mono", ui-monospace, monospace;
+  font-size: 15px;
+  background: var(--escritorio), var(--bg);
+  min-height: 100vh;
+}
+button, input, select, textarea { font-family: inherit; }
+h1, h2, h3, .ventana-titulo { font-family: "Pixelify Sans", "IBM Plex Mono", monospace; font-weight: 500; }
+
+header { background: var(--tarjeta); border-bottom: 2px solid var(--borde); padding: 8px 16px; }
+#titulo-app { font-weight: 700; letter-spacing: 1px; }
+header + .separador { display: none; }
+
+/* Botones, campos y menús: esquinas rectas, borde de 2 px y sombra dura */
+button { border: 2px solid var(--borde); border-radius: 0; box-shadow: 2px 2px 0 var(--sombra); }
+button:active { box-shadow: none; transform: translate(2px, 2px); }
+button.secundario, button.pequeno, .edit-cancelar { background: var(--tarjeta); color: var(--texto); }
+button.peligro { background: var(--peligro); color: var(--tarjeta); }
+.menu, .nav-item, .nav-accion, .nav-seccion-btn, .menu-btn, .menu-op, .anot-toggle, .tono-op, .swatch, .switch {
+  border: 0;
+  box-shadow: none;
+}
+.menu:active, .nav-item:active, .nav-accion:active, .nav-seccion-btn:active, .menu-btn:active, .menu-op:active, .anot-toggle:active { transform: none; }
+input, select, .cal-btn, .edit-inline, .espectro-input { border: 2px solid var(--borde); border-radius: 0; font-family: inherit; }
+.cal-btn { box-shadow: 2px 2px 0 var(--sombra); }
+
+/* Casillas cuadradas con un bloque relleno al marcarlas */
+.layout input[type="checkbox"], dialog input[type="checkbox"] {
+  -webkit-appearance: none;
+  appearance: none;
+  display: inline-grid;
+  place-content: center;
+  border: 2px solid var(--borde);
+  border-radius: 0;
+  background: var(--input);
+  cursor: pointer;
+}
+.layout input[type="checkbox"]:checked::after, dialog input[type="checkbox"]:checked::after {
+  content: "";
+  width: 8px;
+  height: 8px;
+  background: var(--texto);
+}
+.tarea input[type="checkbox"] { border-color: var(--texto-tarjeta); background: transparent; }
+.tarea input[type="checkbox"]:checked::after { background: var(--texto-tarjeta); }
+.anotacion input[type="checkbox"] { border-color: var(--texto); }
+.anotacion input[type="checkbox"]:checked::after { background: var(--texto); }
+
+/* Ventanas: la barra lateral, el contenido y el login, con barra de título */
+.layout { gap: 24px; padding: 20px 24px 0; align-items: flex-start; }
+.barra { flex: 0 0 290px; width: 290px; padding: 0; top: 16px; }
+.nav-item, .nav-accion { font-size: 0.9rem; padding: 8px 12px; gap: 10px; }
+#contenido-barra, main, .centrado {
+  background: var(--tarjeta);
+  border: 2px solid var(--borde);
+  box-shadow: 5px 5px 0 var(--sombra);
+}
+#contenido-barra { padding: 0 6px 10px; }
+main { padding: 0 0 12px; }
+main > :not(h2) { margin-inline: 16px; }
+.ventana-titulo, main h2, dialog h3 {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  height: 28px;
+  margin: 0 0 12px;
+  padding: 0 8px;
+  font-size: 1rem;
+  color: var(--titulo-txt);
+  background: var(--titulo-fondo);
+  border-bottom: 2px solid var(--borde);
+  white-space: nowrap;
+}
+#contenido-barra .ventana-titulo { margin: 0 -6px 8px; }
+.ventana-titulo::before, .ventana-titulo::after, main h2::before, main h2::after, dialog h3::before, dialog h3::after {
+  content: "";
+  flex: 1;
+  align-self: stretch;
+  margin: 6px 0;
+  background: var(--barra-titulo);
+}
+main h2 { margin: 0 0 14px; }
+
+/* Barra lateral */
+.nav-item, .nav-accion, .nav-seccion-btn { border-radius: 0; }
+.nav-item.activo { background: var(--activo); color: var(--activo-txt); }
+.nav-item.activo .conteo { color: var(--activo-txt); }
+.nav-seccion-btn { text-transform: uppercase; letter-spacing: 1px; font-size: 0.78rem; }
+.punto { border-radius: 0; border-width: 2px; }
+.separador { border-top: 2px dotted var(--muted); }
+
+/* Interruptor de tema cuadrado */
+.switch { border-radius: 0; border: 2px solid var(--borde); background: var(--tarjeta); }
+.switch[aria-checked="true"] { background: var(--acento); }
+.switch-bola { border-radius: 0; top: 1px; left: 1px; background: var(--texto); }
+.switch[aria-checked="true"] .switch-bola { background: var(--acento-txt); }
+
+/* Tarjetas de tareas: ventanitas con sombra dura; el fondo sigue siendo el tono de la tarea */
+/* El texto de la tarjeta usa --tarea-txt (claro sobre los tonos oscuros), salvo que un color libre defina --tarea-texto */
+.tarea { --texto-tarjeta: var(--tarea-texto, var(--tarea-txt)); border-radius: 0; border: 2px solid var(--borde); box-shadow: 3px 3px 0 var(--sombra); }
+.tarea.vencida {
+  outline: 0;
+  border-color: var(--peligro);
+  box-shadow: 3px 3px 0 var(--peligro);
+  background: repeating-linear-gradient(45deg, var(--rayas) 0 6px, transparent 6px 12px), var(--tarea-bg, var(--tarjeta));
+}
+.vence.vencida-txt::before { content: "[!] "; }
+.categoria { border-radius: 0; border: 1px solid currentColor; background: var(--badge); }
+.categoria.sin { border-color: var(--gris); }
+.tono-btn { border-radius: 0; border-color: var(--texto-tarjeta); text-shadow: none; color: var(--texto-tarjeta); box-shadow: none; }
+.tono-op { border-radius: 0; border: 2px solid var(--borde); }
+.tono-op.actual { outline: 2px solid var(--texto); outline-offset: 2px; border-color: var(--borde); }
+.swatch { border-radius: 0; border: 2px solid var(--borde); }
+.swatch.activo { outline: 2px solid var(--texto); outline-offset: 2px; }
+
+/* Anotaciones como árbol de terminal */
+.anotacion { border-radius: 0; }
+.anotacion::before { content: "├─"; color: var(--muted); }
+.anotacion:last-of-type::before { content: "└─"; }
+
+/* Menús flotantes y diálogos */
+.menu-flotante, .tono-menu { border-radius: 0; border: 2px solid var(--borde); box-shadow: 4px 4px 0 var(--sombra); }
+.menu-op { border-radius: 0; }
+.menu-op:hover { background: var(--acento); color: var(--acento-txt); }
+.menu-op.peligro-txt:hover { background: var(--peligro); color: var(--tarjeta); }
+dialog { border-radius: 0; border: 2px solid var(--borde); box-shadow: 6px 6px 0 var(--sombra); }
+dialog h3, dialog h3:first-child { margin: -20px -20px 16px; }
+
+/* Login */
+.centrado { max-width: 420px; margin: 60px auto 0; padding: 0 0 28px; }
+.centrado .ventana-titulo { margin-bottom: 24px; }
+.centrado .login-logo { display: block; font: 700 2.2rem "Pixelify Sans", monospace; letter-spacing: 2px; margin-bottom: 8px; }
+
+@media (max-width: 700px) {
+  .layout { padding: 12px 12px 0; gap: 12px; }
+  .barra { width: 100%; flex: none; }
+  #contenido-barra { box-shadow: 5px 5px 0 var(--sombra); border-radius: 0; }
+  .nav-item, .nav-accion { border-radius: 0; }
+  main { width: 100%; }
+  .centrado { margin: 32px 12px 0; }
+}
+.tarea.hecha .titulo { color: var(--texto-tarjeta); opacity: 0.6; }
+.titulo-fila .titulo { flex: 0 1 auto; overflow-wrap: anywhere; }
+@media (max-width: 700px) {
+  .tarea .titulo { font-size: 0.92rem; }
+  .vence { font-size: 0.8rem; }
+}

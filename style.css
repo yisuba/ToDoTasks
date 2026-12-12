@@ -847,3 +847,7 @@ dialog h3, dialog h3:first-child { margin: -20px -20px 16px; }
   .tarea .titulo { font-size: 0.92rem; }
   .vence { font-size: 0.8rem; }
 }
+
+/* Fecha en que la tarea quedó completa (hecha y con todas sus anotaciones hechas) */
+.completada-txt { font-size: 0.82rem; color: var(--texto-tarjeta); opacity: 0.8; }
+.completada-txt::before { content: "[OK] "; }

@@ -42,7 +42,7 @@ function guardarOcultas() {
 let ocultas = cargarOcultas();
 // Id del filtro fijo "Sin categoría" (tareas con categoriaId vacío o cuya categoría ya no existe)
 const SIN_CAT = "sin-categoria";
-let vista = "tareas";      // "tareas" o "papelera"
+let vista = "tareas";      // "tareas", "completadas" o "papelera"
 
 function leerTemaLocal() {
   try { return localStorage.getItem(TEMA_LOCAL) === "claro" ? "claro" : "oscuro"; }
@@ -289,8 +289,10 @@ function iniciarDatos() {
   unsubs.push(onSnapshot(colTar(), snap => {
     tareas = snap.docs.map(d => {
       const v = d.data();
-      return { id: d.id, ...v, deadline: toDate(v.deadline) };
+      return { id: d.id, ...v, deadline: toDate(v.deadline), completada: toDate(v.completada) };
     });
+    sincronizarCompletadas();
+    programarArchivo();
     render();
   }, alertar));
 
@@ -337,6 +339,39 @@ async function migrar() {
   await setDoc(refPrefs(), { migrado: true }, { merge: true });
 }
 
+// ---------- Completadas ----------
+// Una tarea está completa si está hecha y todas sus anotaciones también.
+// Al quedar completa se guarda la fecha en "completada"; si se desmarca algo, se borra.
+// Pasadas 24 horas desde esa fecha, la tarea sale de la lista normal y se ve en la vista "Completadas".
+const PLAZO_COMPLETADAS = 24 * 60 * 60 * 1000;
+const estaCompleta = t => !!t.hecha && (t.anotaciones || []).every(a => a.hecha);
+const archivada = t => !!t.completada && Date.now() - t.completada.getTime() >= PLAZO_COMPLETADAS;
+
+// Pone o quita la fecha de completado según el estado actual. Usa la hora del dispositivo
+// (no serverTimestamp), para que la escritura local ya traiga la fecha y no se repita.
+function sincronizarCompletadas() {
+  for (const t of tareas) {
+    const completa = estaCompleta(t);
+    if (completa && !t.completada) {
+      t.completada = new Date();
+      updateDoc(refTarea(t.id), { completada: t.completada }).catch(alertar);
+    } else if (!completa && t.completada) {
+      t.completada = null;
+      updateDoc(refTarea(t.id), { completada: null }).catch(alertar);
+    }
+  }
+}
+
+// Si la página queda abierta, vuelve a dibujar justo cuando la próxima tarea cumple las 24 horas
+let timerArchivo = null;
+function programarArchivo() {
+  clearTimeout(timerArchivo);
+  const faltan = tareas
+    .filter(t => t.completada && !archivada(t))
+    .map(t => t.completada.getTime() + PLAZO_COMPLETADAS - Date.now());
+  if (faltan.length) timerArchivo = setTimeout(render, Math.max(1000, Math.min(...faltan) + 1000));
+}
+
 // ---------- Crear tarea ----------
 $("form-tarea").onsubmit = e => {
   e.preventDefault();
@@ -373,6 +408,7 @@ $("chk-todas").onchange = () => {
   render();
 };
 $("nav-papelera").onclick = () => { vista = "papelera"; render(); };
+$("nav-completadas").onclick = () => { vista = "completadas"; render(); };
 $("titulo-app").onclick = () => { ocultas = new Set(); guardarOcultas(); vista = "tareas"; render(); };
 $("btn-menu").onclick = e => {
   e.stopPropagation();
@@ -485,6 +521,8 @@ function renderNav() {
   const eliminadas = categorias.filter(c => c.eliminada).length;
   $("cnt-papelera").textContent = String(eliminadas);
   $("nav-papelera").classList.toggle("activo", vista === "papelera");
+  $("cnt-completadas").textContent = String(tareas.filter(t => archivada(t) && esVisible(t)).length);
+  $("nav-completadas").classList.toggle("activo", vista === "completadas");
 }
 
 function renderSelectCategorias() {
@@ -641,10 +679,24 @@ const porDeadline = (a, b) => {
 
 function renderVista() {
   const enPapelera = vista === "papelera";
-  $("form-tarea").hidden = enPapelera;
-  $("barra-orden").hidden = enPapelera;
+  const enCompletadas = vista === "completadas";
+  $("form-tarea").hidden = enPapelera || enCompletadas;
+  $("barra-orden").hidden = enPapelera || enCompletadas;
   const lista = $("lista");
   lista.innerHTML = "";
+
+  // Completadas: tareas completas hace 24 horas o más, de la más reciente a la más antigua
+  if (enCompletadas) {
+    $("titulo-vista").textContent = "Completadas";
+    const hechas = tareas.filter(t => archivada(t) && esVisible(t))
+      .sort((a, b) => b.completada - a.completada);
+    if (hechas.length === 0) {
+      lista.appendChild(el("p", "muted vacio", "Todavía no hay tareas completadas."));
+      return;
+    }
+    hechas.forEach(t => lista.appendChild(crearTarjeta(t)));
+    return;
+  }
 
   if (enPapelera) {
     $("titulo-vista").textContent = "Papelera";
@@ -677,7 +729,7 @@ function renderVista() {
   }
 
   const orden = $("orden").value;
-  const mostrar = tareas.filter(esVisible).sort(
+  const mostrar = tareas.filter(t => esVisible(t) && !archivada(t)).sort(
     orden === "deadline" ? porDeadline : (a, b) => msDe(b.creada) - msDe(a.creada)
   );
   if (mostrar.length === 0) {
@@ -895,6 +947,9 @@ function crearTarjeta(t) {
 
   const bloqueTitulo = el("div", "titulo-bloque");
   bloqueTitulo.append(filaNombre, badge, vence);
+  if (t.completada) {
+    bloqueTitulo.appendChild(el("span", "completada-txt", "Completada: " + fmtFecha.format(t.completada) + " hrs"));
+  }
 
   top.append(check, bloqueTitulo, menuTarea(t, cat, tono, ref, titulo));
   card.appendChild(top);

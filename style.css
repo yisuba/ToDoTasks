@@ -418,25 +418,8 @@ main h2 { margin: 0 0 12px; font-size: 1.3rem; }
 }
 .anotacion.hecha .anot-texto { text-decoration: line-through; color: var(--muted); }
 
-.tono-wrap { position: relative; display: inline-flex; }
-.tono-btn {
-  width: 22px;
-  height: 22px;
-  padding: 0;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  border-radius: 50%;
-  border: 2px solid #fff;
-  color: #fff;
-  font-size: 1rem;
-  font-weight: 700;
-  line-height: 1;
-  text-shadow: 0 0 2px rgba(0, 0, 0, 0.7);
-  cursor: pointer;
-}
 
-/* Fila del nombre: título y, a su derecha, el botón de tono */
+/* Fila del nombre: título y, a su derecha, las estrellas de prioridad */
 .titulo-fila {
   display: flex;
   align-items: center;
@@ -452,17 +435,6 @@ main h2 { margin: 0 0 12px; font-size: 1.3rem; }
 .peligro svg,
 .pequeno svg,
 .icono svg { display: block; }
-.tono-menu {
-  position: absolute;
-  top: 30px;
-  left: 0;
-  z-index: 10;
-  padding: 10px;
-  background: var(--tarjeta);
-  border: 1px solid var(--borde);
-  border-radius: 10px;
-  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.3);
-}
 .tono-op {
   width: 28px;
   height: 28px;
@@ -809,7 +781,6 @@ main h2 { margin: 0 0 14px; }
 .vence.vencida-txt::before { content: "[!] "; }
 .categoria { border-radius: 0; border: 1px solid currentColor; background: var(--badge); }
 .categoria.sin { border-color: var(--gris); }
-.tono-btn { border-radius: 0; border-color: var(--texto-tarjeta); text-shadow: none; color: var(--texto-tarjeta); box-shadow: none; }
 .tono-op { border-radius: 0; border: 2px solid var(--borde); }
 .tono-op.actual { outline: 2px solid var(--texto); outline-offset: 2px; border-color: var(--borde); }
 .swatch { border-radius: 0; border: 2px solid var(--borde); }
@@ -821,7 +792,7 @@ main h2 { margin: 0 0 14px; }
 .anotacion:last-of-type::before { content: "└─"; }
 
 /* Menús flotantes y diálogos */
-.menu-flotante, .tono-menu { border-radius: 0; border: 2px solid var(--borde); box-shadow: 4px 4px 0 var(--sombra); }
+.menu-flotante { border-radius: 0; border: 2px solid var(--borde); box-shadow: 4px 4px 0 var(--sombra); }
 .menu-op { border-radius: 0; }
 .menu-op:hover { background: var(--acento); color: var(--acento-txt); }
 .menu-op.peligro-txt:hover { background: var(--peligro); color: var(--tarjeta); }
@@ -851,3 +822,155 @@ dialog h3, dialog h3:first-child { margin: -20px -20px 16px; }
 /* Fecha en que la tarea quedó completa (hecha y con todas sus anotaciones hechas) */
 .completada-txt { font-size: 0.82rem; color: var(--texto-tarjeta); opacity: 0.8; }
 .completada-txt::before { content: "[OK] "; }
+
+/* ---------- Prioridad con estrellas (1, 2 en fila, 3 en triángulo), del color del texto de la tarjeta ---------- */
+.estrellas-btn {
+  margin-left: auto;
+  padding: 2px 4px;
+  background: transparent;
+  color: var(--texto-tarjeta);
+  line-height: 0;
+  border: 0;
+  box-shadow: none;
+}
+.estrellas-btn:hover { background: var(--hover); }
+.estrellas-btn:active { transform: none; }
+.estrellas-btn svg, .estrellas-icono svg { display: block; }
+.menu-op.con-estrellas { display: flex; align-items: center; gap: 10px; }
+.estrellas-icono { display: inline-flex; justify-content: center; width: 26px; }
+
+/* ---------- Recurrentes ---------- */
+.repite-txt { font-size: 0.82rem; color: var(--texto-tarjeta); }
+.dias-grid { display: grid; grid-template-columns: repeat(7, 1fr); gap: 4px; padding: 6px 2px 2px; }
+.dia-op {
+  padding: 4px 0;
+  font-size: 0.8rem;
+  background: transparent;
+  color: var(--texto);
+  border: 2px solid var(--borde);
+  box-shadow: none;
+}
+.dia-op.activo { background: var(--acento); color: var(--acento-txt); }
+.dia-op:active { transform: none; }
+
+/* ---------- Cronómetro por tarea ---------- */
+.crono { display: flex; align-items: center; gap: 8px; margin-top: 2px; font-size: 0.82rem; }
+.crono-btn {
+  width: 26px;
+  height: 22px;
+  padding: 0;
+  font-size: 0.7rem;
+  line-height: 1;
+  background: transparent;
+  color: var(--texto-tarjeta);
+  border: 2px solid var(--texto-tarjeta);
+  box-shadow: none;
+}
+.crono-btn.corriendo { background: var(--texto-tarjeta); color: var(--tarea-bg, var(--tarjeta)); }
+.crono-txt {
+  padding: 0;
+  background: transparent;
+  color: var(--texto-tarjeta);
+  border: 0;
+  box-shadow: none;
+  font-size: 0.82rem;
+  font-variant-numeric: tabular-nums;
+  text-align: left;
+}
+.crono-txt:active { transform: none; }
+.crono .edit-caja { max-width: 220px; }
+
+/* ---------- Resumen semanal (arriba de Completadas) ---------- */
+.resumen {
+  margin-bottom: 16px;
+  padding: 10px 12px;
+  background: var(--anot);
+  border: 2px solid var(--borde);
+  box-shadow: 3px 3px 0 var(--sombra);
+}
+.resumen-nav { display: flex; align-items: center; justify-content: space-between; gap: 8px; font-family: "Pixelify Sans", "IBM Plex Mono", monospace; }
+.resumen-semana { text-align: center; }
+.resumen-flecha { padding: 2px 10px; font-size: 0.8rem; background: var(--tarjeta); color: var(--texto); }
+.resumen-metricas { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; margin: 10px 0; }
+.metrica { display: flex; flex-direction: column; padding: 6px 10px; border: 2px solid var(--gris); }
+.metrica-nombre { font-size: 0.78rem; color: var(--muted); }
+.metrica-valor { font-size: 1.2rem; font-weight: 600; }
+.resumen-sub { font-size: 0.78rem; color: var(--muted); text-transform: uppercase; letter-spacing: 1px; margin: 4px 0 6px; }
+.resumen-cats { display: grid; grid-template-columns: minmax(90px, 140px) 1fr; gap: 6px 10px; align-items: center; font-size: 0.85rem; }
+.res-nombre { overflow-wrap: anywhere; }
+.res-datos { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.res-bar-fondo { height: 10px; border: 1px solid var(--muted); }
+.res-bar { height: 100%; }
+.res-dato { font-size: 0.78rem; color: var(--muted); }
+.resumen-habitos { margin-top: 10px; font-size: 0.85rem; }
+.resumen-vacio { margin: 6px 0 0; font-size: 0.85rem; }
+
+/* ---------- Tarjetas más limpias (propuesta dic 2026) ---------- */
+.tarea { padding: 14px 14px; line-height: 1.45; }
+.titulo-bloque { gap: 3px; }
+.categoria, .categoria.sin { border: 0; background: none; padding: 0; font-size: 0.8rem; color: var(--texto-tarjeta); opacity: 0.8; }
+.vence { font-weight: 400; font-size: 0.8rem; }
+.repite-txt, .completada-txt, .crono, .crono-txt { font-size: 0.8rem; }
+.crono-btn, .crono-btn.corriendo { width: auto; height: auto; padding: 0; border: 0; background: transparent; color: var(--texto-tarjeta); font-size: 0.75rem; }
+@media (max-width: 700px) {
+  .vence { font-size: 0.8rem; }
+}
+
+/* ---------- Menú ☰ (dic 2026): cerrado no ocupa espacio; en celular empuja el contenido ---------- */
+.layout.barra-cerrada .barra { display: none; }
+@media (max-width: 700px) {
+  #contenido-barra { position: static; max-height: none; overflow: visible; }
+  .barra { top: 0; } /* en computador "top" la fija al hacer scroll; aquí la correría encima del contenido */
+}
+
+/* ---------- Desplegable "Detalles" (propuesta) ---------- */
+.detalles { display: flex; flex-direction: column; gap: 4px; margin: 6px 0 8px 28px; padding: 6px 10px; border-left: 2px solid var(--texto-tarjeta); font-size: 0.8rem; color: var(--texto-tarjeta); }
+.detalles .crono { margin: 0; }
+.menu-info { padding: 6px 12px; font-size: 0.85rem; color: var(--texto); }
+.detalles .crono { align-items: flex-start; } .detalles .crono-txt { white-space: pre-line; line-height: 1.5; }
+
+/* Fila de datos bajo el nombre: carpeta + categoría, fuego + racha */
+.meta { display: flex; flex-wrap: wrap; gap: 4px 14px; font-size: 0.78rem; color: var(--texto-tarjeta); opacity: 0.85; }
+.meta-item { display: inline-flex; align-items: center; gap: 5px; }
+.meta-icono { display: inline-flex; }
+.menu-info { display: flex; flex-direction: column; gap: 4px; }
+
+/* Anotaciones con el fondo de la tarea (mismo color de texto que la tarjeta) */
+.tarea { --texto-de-tarea: var(--texto-tarjeta); }
+.anotacion { background: transparent; --texto-tarjeta: var(--texto-de-tarea); color: var(--texto-de-tarea); }
+.anotacion::before { color: var(--texto-de-tarea); opacity: 0.6; }
+.anotacion input[type="checkbox"] { border-color: var(--texto-de-tarea); }
+.anotacion input[type="checkbox"]:checked::after { background: var(--texto-de-tarea); }
+.anotacion.hecha .anot-texto { color: var(--texto-de-tarea); opacity: 0.6; }
+
+/* ---------- Opción C: bloque de fecha y línea de íconos ---------- */
+.fecha-bloque {
+  display: flex; flex-direction: column; align-items: center; flex: none;
+  min-width: 42px; padding-right: 9px; margin-top: 1px;
+  border-right: 2px solid var(--texto-tarjeta);
+  color: var(--texto-tarjeta); font-size: 0.7rem; line-height: 1.15;
+}
+.fecha-num { font-size: 1.25rem; font-weight: 600; line-height: 1.1; }
+.fecha-bloque.vencida-txt .fecha-dia { font-weight: 600; }
+.titulo { cursor: pointer; }
+.meta { gap: 4px 12px; margin-top: 2px; opacity: 1; }
+.meta-item { opacity: 0.85; }
+button.meta-item { padding: 0; background: transparent; border: 0; box-shadow: none; color: var(--texto-tarjeta); font: inherit; cursor: pointer; }
+button.meta-item:active { transform: none; }
+.meta .crono { margin: 0; font-size: inherit; gap: 4px; }
+.meta .crono-txt { font-size: inherit; }
+.meta .crono-btn { margin-right: 2px; }
+.fecha-bloque { min-width: 38px; padding-right: 8px; }
+.tarea { cursor: pointer; }
+.tarea .anot-panel { cursor: auto; }
+.titulo { cursor: inherit; }
+.col-check { display: flex; flex-direction: column; align-items: center; gap: 6px; flex: none; }
+.estrellas-btn.bajo-casilla { margin: 0; padding: 0; }
+.col-check input[type="checkbox"] { flex: none; }
+/* Opción 4: casilla arriba y estrellas abajo, alineadas con la línea de la hora del bloque de fecha */
+.col-check > input[type="checkbox"] { width: 18px; height: 18px; margin: 2px 0 0; flex: 0 0 18px; }
+.col-check { justify-content: space-between; align-self: stretch; width: 26px; }
+.fecha-bloque { height: 3.4rem; justify-content: space-between; align-self: flex-start; }
+.tarea-top:has(.fecha-bloque) .col-check { align-self: flex-start; height: 3.4rem; }
+.estrellas-btn.bajo-casilla { line-height: 0; }
+.estrellas-btn.bajo-casilla svg { transform: scale(0.8); transform-origin: center bottom; }

@@ -86,11 +86,15 @@ function cerrarMenus(excepto) {
   document.querySelectorAll(".menu-flotante").forEach(m => { if (m !== excepto) m.hidden = true; });
 }
 
+// Panel "Repetir" que debe seguir abierto tras volver a dibujar (para marcar varios días seguidos)
+let reabrirRepetir = null;
+
 // Al hacer clic fuera de un menú flotante, se cierra
 document.addEventListener("click", e => {
   document.querySelectorAll(".menu-flotante").forEach(m => {
     if (!m.parentElement.contains(e.target)) m.hidden = true;
   });
+  if (!e.target.closest(".menu-wrap")) reabrirRepetir = null;
 });
 
 // ---------- Fechas (siempre hora de Santiago) ----------
@@ -131,6 +135,26 @@ function aInputSantiago(date) {
   const z = n => String(n).padStart(2, "0");
   return `${p.year}-${z(p.month)}-${z(p.day)}T${z(p.hour)}:${z(p.minute)}`;
 }
+
+// ---------- Días en hora de Santiago (claves "AAAA-MM-DD") ----------
+// Las cuentas de días se hacen con el mediodía UTC de cada fecha, así el cambio de horario no corre los días.
+const z2 = n => String(n).padStart(2, "0");
+function claveDia(ms) {
+  const p = partesSantiago(ms);
+  return `${p.year}-${z2(p.month)}-${z2(p.day)}`;
+}
+const mediodia = clave => {
+  const [y, m, d] = clave.split("-").map(Number);
+  return Date.UTC(y, m - 1, d, 12);
+};
+function sumarDias(clave, n) {
+  const f = new Date(mediodia(clave) + n * 86400000);
+  return `${f.getUTCFullYear()}-${z2(f.getUTCMonth() + 1)}-${z2(f.getUTCDate())}`;
+}
+const diaSemana = clave => new Date(mediodia(clave)).getUTCDay(); // 0 = domingo
+const inicioDia = clave => santiagoAUTC(clave + "T00:00").getTime();
+const fmtDiaCorto = new Intl.DateTimeFormat("es-CL", { timeZone: "UTC", weekday: "short", day: "numeric", month: "short" });
+const textoDia = clave => fmtDiaCorto.format(new Date(mediodia(clave)));
 
 function toDate(v) {
   if (!v) return null;
@@ -201,23 +225,26 @@ $("btn-sec-avanzada").onclick = () => alternarSeccion("contenido-avanzada", "btn
 
 // ---------- Confirmación al eliminar (preferencias en ajustes/prefs) ----------
 // confirmarTarea / confirmarAnotacion: true = pregunta antes de eliminar. espectro: true = color libre en vez de 8 tonos.
-const prefs = { confirmarTarea: true, confirmarAnotacion: true, espectro: false };
+// descriptivo: true = cada tarea muestra el nombre de su categoría (por defecto la identifica solo el color).
+const prefs = { confirmarTarea: true, confirmarAnotacion: true, espectro: false, descriptivo: false };
 
 function pintarAvanzada() {
   $("chk-conf-tarea").checked = prefs.confirmarTarea;
   $("chk-conf-anot").checked = prefs.confirmarAnotacion;
   $("chk-espectro").checked = prefs.espectro;
+  $("sw-descriptivo").setAttribute("aria-checked", String(prefs.descriptivo));
 }
 
 function guardarPref(clave, valor) {
   prefs[clave] = valor;
   pintarAvanzada();
-  if (clave === "espectro") render();
+  if (clave === "espectro" || clave === "descriptivo") render();
   if (uid) setDoc(refPrefs(), { [clave]: valor }, { merge: true }).catch(alertar);
 }
 $("chk-conf-tarea").onchange = e => guardarPref("confirmarTarea", e.target.checked);
 $("chk-conf-anot").onchange = e => guardarPref("confirmarAnotacion", e.target.checked);
 $("chk-espectro").onchange = e => guardarPref("espectro", e.target.checked);
+$("sw-descriptivo").onclick = () => guardarPref("descriptivo", !prefs.descriptivo);
 
 // Diálogo de confirmación propio. "clave" es la preferencia que permite no volver a preguntar (null = siempre pregunta).
 function confirmar(mensaje, clave, textoBoton = "Eliminar") {
@@ -269,10 +296,11 @@ function iniciarDatos() {
     const d = s.data() || {};
     prefs.confirmarTarea = d.confirmarTarea !== false;
     prefs.confirmarAnotacion = d.confirmarAnotacion !== false;
-    const espectroCambio = prefs.espectro !== (d.espectro === true);
+    const cambioVista = prefs.espectro !== (d.espectro === true) || prefs.descriptivo !== (d.descriptivo === true);
     prefs.espectro = d.espectro === true;
+    prefs.descriptivo = d.descriptivo === true;
     pintarAvanzada();
-    if (espectroCambio) render();
+    if (cambioVista) render();
     const t = d.tema;
     if (t) {
       if (t !== tema) aplicarTema(t);
@@ -289,8 +317,9 @@ function iniciarDatos() {
   unsubs.push(onSnapshot(colTar(), snap => {
     tareas = snap.docs.map(d => {
       const v = d.data();
-      return { id: d.id, ...v, deadline: toDate(v.deadline), completada: toDate(v.completada) };
+      return { id: d.id, ...v, deadline: toDate(v.deadline), completada: toDate(v.completada), cronoInicio: toDate(v.cronoInicio) };
     });
+    revisarRecurrentes();
     sincronizarCompletadas();
     programarArchivo();
     render();
@@ -342,35 +371,212 @@ async function migrar() {
 // ---------- Completadas ----------
 // Una tarea está completa si está hecha y todas sus anotaciones también.
 // Al quedar completa se guarda la fecha en "completada"; si se desmarca algo, se borra.
-// Pasadas 24 horas desde esa fecha, la tarea sale de la lista normal y se ve en la vista "Completadas".
-const PLAZO_COMPLETADAS = 24 * 60 * 60 * 1000;
+// Pasada una hora desde esa fecha, la tarea sale de la lista normal y se ve en la vista "Completadas".
+const PLAZO_COMPLETADAS = 60 * 60 * 1000;
 const estaCompleta = t => !!t.hecha && (t.anotaciones || []).every(a => a.hecha);
 const archivada = t => !!t.completada && Date.now() - t.completada.getTime() >= PLAZO_COMPLETADAS;
 
 // Pone o quita la fecha de completado según el estado actual. Usa la hora del dispositivo
 // (no serverTimestamp), para que la escritura local ya traiga la fecha y no se repita.
+// En las recurrentes, además anota el día en "historial" (sirve para la racha y el resumen semanal).
 function sincronizarCompletadas() {
   for (const t of tareas) {
     const completa = estaCompleta(t);
     if (completa && !t.completada) {
       t.completada = new Date();
-      updateDoc(refTarea(t.id), { completada: t.completada }).catch(alertar);
+      const cambios = { completada: t.completada };
+      if (esRecurrente(t)) {
+        t.historial = [...new Set([...(t.historial || []), claveDia(t.completada.getTime())])].sort();
+        cambios.historial = t.historial;
+      }
+      updateDoc(refTarea(t.id), cambios).catch(alertar);
     } else if (!completa && t.completada) {
+      const cambios = { completada: null };
+      if ((t.historial || []).length) {
+        const dia = claveDia(t.completada.getTime());
+        t.historial = t.historial.filter(k => k !== dia);
+        cambios.historial = t.historial;
+      }
       t.completada = null;
-      updateDoc(refTarea(t.id), { completada: null }).catch(alertar);
+      updateDoc(refTarea(t.id), cambios).catch(alertar);
     }
   }
 }
 
-// Si la página queda abierta, vuelve a dibujar justo cuando la próxima tarea cumple las 24 horas
+// ---------- Recurrentes y hábitos ----------
+// "repetir" guarda los días de la semana en que toca la tarea (0 = domingo ... 6 = sábado). Vacío = no se repite.
+// Al completarla pasa a Completadas (después de la hora de siempre) y a las 00:00 del día que vuelve a tocar
+// queda pendiente otra vez: se desmarca, se desmarcan sus anotaciones y su deadline pasa a ese día.
+const DIAS = [
+  { n: 1, letra: "L", nombre: "lun" }, { n: 2, letra: "M", nombre: "mar" }, { n: 3, letra: "X", nombre: "mié" },
+  { n: 4, letra: "J", nombre: "jue" }, { n: 5, letra: "V", nombre: "vie" }, { n: 6, letra: "S", nombre: "sáb" },
+  { n: 0, letra: "D", nombre: "dom" }
+];
+const repeticion = t => (Array.isArray(t.repetir) ? t.repetir : []);
+const esRecurrente = t => repeticion(t).length > 0;
+const tocaEl = (t, clave) => repeticion(t).includes(diaSemana(clave));
+
+// Primer día después de "clave" en que vuelve a tocar la tarea
+function proximoDia(t, clave) {
+  for (let i = 1; i <= 7; i++) {
+    const c = sumarDias(clave, i);
+    if (tocaEl(t, c)) return c;
+  }
+  return null;
+}
+
+function textoRepetir(t) {
+  const dias = repeticion(t);
+  if (dias.length === 7) return "Todos los días";
+  if (dias.length === 5 && [1, 2, 3, 4, 5].every(d => dias.includes(d))) return "Lunes a viernes";
+  return DIAS.filter(d => dias.includes(d.n)).map(d => d.nombre).join(", ");
+}
+
+// Racha: días seguidos (de los que tocan) en que se cumplió. Hoy, si toca y todavía no se hace, no la corta.
+function racha(t) {
+  const hechos = new Set(t.historial || []);
+  let dia = claveDia(Date.now());
+  if (tocaEl(t, dia) && !hechos.has(dia)) dia = sumarDias(dia, -1);
+  let n = 0;
+  for (let i = 0; i < 400; i++, dia = sumarDias(dia, -1)) {
+    if (!tocaEl(t, dia)) continue;
+    if (!hechos.has(dia)) break;
+    n++;
+  }
+  return n;
+}
+
+// Devuelve a pendiente las recurrentes completadas cuyo próximo día ya empezó
+function revisarRecurrentes() {
+  const ahora = Date.now();
+  for (const t of tareas) {
+    if (!esRecurrente(t) || !t.completada) continue;
+    let vuelve = proximoDia(t, claveDia(t.completada.getTime()));
+    if (!vuelve || ahora < inicioDia(vuelve)) continue;
+    // Si pasaron varios días sin abrir la app, se usa el último día que tocó (hoy o antes)
+    for (let sig = proximoDia(t, vuelve); sig && inicioDia(sig) <= ahora; sig = proximoDia(t, sig)) vuelve = sig;
+    const cambios = {
+      hecha: false,
+      completada: null,
+      anotaciones: (t.anotaciones || []).map(a => ({ ...a, hecha: false }))
+    };
+    if (t.deadline) {
+      const p = partesSantiago(t.deadline.getTime());
+      cambios.deadline = santiagoAUTC(`${vuelve}T${z2(p.hour)}:${z2(p.minute)}`);
+    }
+    Object.assign(t, cambios);
+    updateDoc(refTarea(t.id), cambios).catch(alertar);
+  }
+}
+
+// Si la página queda abierta, vuelve a dibujar cuando una tarea cumple su hora (pasa a Completadas)
+// o cuando una recurrente vuelve a tocar
 let timerArchivo = null;
 function programarArchivo() {
   clearTimeout(timerArchivo);
-  const faltan = tareas
-    .filter(t => t.completada && !archivada(t))
-    .map(t => t.completada.getTime() + PLAZO_COMPLETADAS - Date.now());
-  if (faltan.length) timerArchivo = setTimeout(render, Math.max(1000, Math.min(...faltan) + 1000));
+  const ahora = Date.now();
+  const faltan = [
+    ...tareas.filter(t => t.completada && !archivada(t)).map(t => t.completada.getTime() + PLAZO_COMPLETADAS - ahora),
+    ...tareas.filter(t => esRecurrente(t) && t.completada).map(t => {
+      const v = proximoDia(t, claveDia(t.completada.getTime()));
+      return v ? inicioDia(v) - ahora : Infinity;
+    })
+  ].filter(ms => ms > 0 && ms < Infinity);
+  if (faltan.length) {
+    timerArchivo = setTimeout(() => {
+      revisarRecurrentes();
+      render();
+      programarArchivo();
+    }, Math.max(1000, Math.min(...faltan) + 1000));
+  }
 }
+
+// ---------- Prioridad (estrellas) ----------
+// 1 = no prioritaria (una estrella), 2 = media (dos, una al lado de otra), 3 = prioritaria (tres en triángulo)
+const prioridadDe = t => ([1, 2, 3].includes(t.prioridad) ? t.prioridad : 1);
+const NOMBRES_PRIORIDAD = { 1: "No prioritaria", 2: "Media", 3: "Prioritaria" };
+const ESTRELLA = '<polygon points="5,0 6.2,3.6 10,3.8 7,6.1 8.1,10 5,7.8 1.9,10 3,6.1 0,3.8 3.8,3.6"/>';
+function svgEstrellas(n) {
+  const e = (x, y) => `<g transform="translate(${x} ${y}) scale(1.1)">${ESTRELLA}</g>`;
+  if (n === 3) return `<svg viewBox="0 0 26 22" width="26" height="22" fill="currentColor" aria-hidden="true">${e(7.5, 0)}${e(1, 11)}${e(14, 11)}</svg>`;
+  if (n === 2) return `<svg viewBox="0 0 24 11" width="24" height="11" fill="currentColor" aria-hidden="true">${e(0, 0)}${e(13, 0)}</svg>`;
+  return `<svg viewBox="0 0 11 11" width="11" height="11" fill="currentColor" aria-hidden="true">${e(0, 0)}</svg>`;
+}
+
+// ---------- Cronómetro por tarea ----------
+// "tiempoPorDia" guarda los milisegundos registrados por día ({ "2026-12-11": 1500000 }); el total es la suma.
+// "cronoInicio" es la hora en que se inició el cronómetro (null = detenido). Pueden correr varios a la vez.
+const tiempoGuardado = t => Object.values(t.tiempoPorDia || {}).reduce((a, b) => a + b, 0);
+const tiempoEnCurso = t => (t.cronoInicio ? Math.max(0, Date.now() - t.cronoInicio.getTime()) : 0);
+
+// Suma el tramo [desde, hasta] al mapa por día, cortándolo en cada medianoche de Santiago
+function sumarTiempo(mapa, desde, hasta) {
+  const m = { ...mapa };
+  let s = desde;
+  while (s < hasta) {
+    const dia = claveDia(s);
+    let fin = Math.min(hasta, inicioDia(sumarDias(dia, 1)));
+    if (fin <= s) fin = hasta;
+    m[dia] = (m[dia] || 0) + (fin - s);
+    s = fin;
+  }
+  return m;
+}
+
+// Mapa por día incluyendo lo que lleva corriendo el cronómetro
+const tiempoConCurso = t => (t.cronoInicio ? sumarTiempo(t.tiempoPorDia || {}, t.cronoInicio.getTime(), Date.now()) : { ...(t.tiempoPorDia || {}) });
+
+const camposDetener = t => ({ cronoInicio: null, tiempoPorDia: tiempoConCurso(t) });
+
+function fmtDuracion(ms) {
+  const min = Math.floor(ms / 60000);
+  const h = Math.floor(min / 60);
+  const m = min % 60;
+  if (!h) return m + " min";
+  return m ? `${h} h ${m} min` : `${h} h`;
+}
+function fmtReloj(ms) {
+  const s = Math.floor(ms / 1000);
+  return `${Math.floor(s / 3600)}:${z2(Math.floor(s / 60) % 60)}:${z2(s % 60)}`;
+}
+const fmtHorasMin = ms => {
+  const min = Math.round(ms / 60000);
+  return `${Math.floor(min / 60)}:${z2(min % 60)}`;
+};
+
+// "1:25" (horas:minutos), "85" o "85 min" (minutos), "2 h" o "1 h 25 min" -> milisegundos (null si no se entiende)
+function leerDuracion(texto) {
+  const s = texto.trim().toLowerCase();
+  let m;
+  if ((m = s.match(/^(\d+):(\d{1,2})$/))) return (Number(m[1]) * 60 + Number(m[2])) * 60000;
+  if ((m = s.match(/^(\d+)\s*h(?:oras?)?(?:\s*(\d+)\s*(?:m|min|minutos?)?)?$/))) return (Number(m[1]) * 60 + Number(m[2] || 0)) * 60000;
+  if ((m = s.match(/^(\d+)\s*(?:m|min|minutos?)?$/))) return Number(m[1]) * 60000;
+  return null;
+}
+
+// Corrige el total a mano: la diferencia se suma a hoy o se descuenta desde el día más reciente.
+// Si el cronómetro corre, sigue corriendo desde este momento.
+function camposAjuste(t, nuevoMs) {
+  const mapa = tiempoConCurso(t);
+  let delta = nuevoMs - Object.values(mapa).reduce((a, b) => a + b, 0);
+  const hoy = claveDia(Date.now());
+  if (delta >= 0) {
+    mapa[hoy] = (mapa[hoy] || 0) + delta;
+  } else {
+    for (const k of Object.keys(mapa).sort().reverse()) {
+      const q = Math.min(mapa[k], -delta);
+      mapa[k] -= q;
+      delta += q;
+      if (mapa[k] <= 0) delete mapa[k];
+      if (delta >= 0) break;
+    }
+  }
+  return { tiempoPorDia: mapa, cronoInicio: t.cronoInicio ? new Date() : null };
+}
+
+// Relojes visibles que corren: se actualizan cada segundo sin volver a dibujar todo
+let relojes = [];
+setInterval(() => relojes.forEach(f => f()), 1000);
 
 // ---------- Crear tarea ----------
 $("form-tarea").onsubmit = e => {
@@ -407,24 +613,26 @@ $("chk-todas").onchange = () => {
   vista = "tareas";
   render();
 };
-$("nav-papelera").onclick = () => { vista = "papelera"; render(); };
-$("nav-completadas").onclick = () => { vista = "completadas"; render(); };
-$("titulo-app").onclick = () => { ocultas = new Set(); guardarOcultas(); vista = "tareas"; render(); };
+// Menú ☰: abre o cierra la barra. Cerrada, no ocupa espacio: en computador el contenido usa todo el ancho.
+// En celular la barra va arriba, dentro del flujo: al abrirse empuja el contenido hacia abajo (no lo tapa).
+const celular = window.matchMedia("(max-width: 700px)");
+function mostrarBarra(abierta) {
+  $("contenido-barra").hidden = !abierta;
+  $("pantalla-app").classList.toggle("barra-cerrada", !abierta);
+}
+// En celular, elegir otra vista cierra la barra para ver el resultado
+const cerrarBarraCelular = () => { if (celular.matches) mostrarBarra(false); };
+
+$("nav-papelera").onclick = () => { vista = "papelera"; cerrarBarraCelular(); render(); };
+$("nav-completadas").onclick = () => { vista = "completadas"; cerrarBarraCelular(); render(); };
+$("titulo-app").onclick = () => { ocultas = new Set(); guardarOcultas(); vista = "tareas"; cerrarBarraCelular(); render(); };
 $("btn-menu").onclick = e => {
   e.stopPropagation();
-  const c = $("contenido-barra");
-  c.hidden = !c.hidden;
+  mostrarBarra($("contenido-barra").hidden);
 };
 
-// En celular la barra empieza cerrada y se abre encima del contenido; en computador empieza abierta
-const celular = window.matchMedia("(max-width: 700px)");
-$("contenido-barra").hidden = celular.matches;
-// En celular, tocar fuera de la barra la cierra
-document.addEventListener("click", e => {
-  if (celular.matches && !$("contenido-barra").hidden && !e.target.closest(".barra")) {
-    $("contenido-barra").hidden = true;
-  }
-});
+// En celular la barra empieza cerrada; en computador empieza abierta
+mostrarBarra(!celular.matches);
 $("btn-crear-cat").onclick = () => { renderFormCategoria(); $("dlg-crear").showModal(); };
 $("btn-cancelar-cat").onclick = () => $("dlg-crear").close();
 
@@ -550,6 +758,7 @@ function botonMenu(titulo, items) {
   menu.append(...items);
   btn.onclick = e => {
     e.stopPropagation();
+    reabrirRepetir = null;
     cerrarMenus(menu);
     menu.hidden = !menu.hidden;
   };
@@ -677,6 +886,102 @@ const porDeadline = (a, b) => {
   return a.deadline - b.deadline;
 };
 
+const porPrioridad = (a, b) => prioridadDe(b) - prioridadDe(a) || porDeadline(a, b);
+
+// ---------- Resumen semanal (arriba de Completadas) ----------
+// Semana de lunes a domingo en hora de Santiago. 0 = esta semana, -1 = la anterior, etc.
+let semanaOffset = 0;
+const lunesDe = clave => sumarDias(clave, -((diaSemana(clave) + 6) % 7));
+
+function datosSemana() {
+  const hoy = claveDia(Date.now());
+  const lunes = sumarDias(lunesDe(hoy), semanaOffset * 7);
+  const dias = [...Array(7)].map((_, i) => sumarDias(lunes, i));
+  const enSemana = new Set(dias);
+  const porCat = new Map();
+  let completadas = 0, tiempo = 0, habitosHechos = 0, habitosTotal = 0;
+
+  for (const t of tareas.filter(esVisible)) {
+    const n = esRecurrente(t)
+      ? (t.historial || []).filter(k => enSemana.has(k)).length
+      : (t.completada && enSemana.has(claveDia(t.completada.getTime())) ? 1 : 0);
+    const mapa = tiempoConCurso(t);
+    const ms = Object.entries(mapa).filter(([k]) => enSemana.has(k)).reduce((a, [, v]) => a + v, 0);
+
+    if (esRecurrente(t)) {
+      const creada = claveDia(msDe(t.creada));
+      const hechos = new Set(t.historial || []);
+      dias.filter(k => k <= hoy && k >= creada && tocaEl(t, k)).forEach(k => {
+        habitosTotal++;
+        if (hechos.has(k)) habitosHechos++;
+      });
+    }
+    if (!n && !ms) continue;
+    completadas += n;
+    tiempo += ms;
+    const cat = categorias.find(c => c.id === t.categoriaId);
+    const id = cat ? cat.id : SIN_CAT;
+    if (!porCat.has(id)) porCat.set(id, { nombre: cat ? cat.nombre : "Sin categoría", hue: cat ? cat.hue : null, n: 0, ms: 0 });
+    const fila = porCat.get(id);
+    fila.n += n;
+    fila.ms += ms;
+  }
+  return { dias, completadas, tiempo, habitosHechos, habitosTotal, cats: [...porCat.values()].sort((a, b) => b.n - a.n || b.ms - a.ms) };
+}
+
+function bloqueResumen() {
+  const d = datosSemana();
+  const caja = el("div", "resumen");
+
+  const nav = el("div", "resumen-nav");
+  const ant = el("button", "resumen-flecha", "◀");
+  ant.type = "button";
+  ant.title = "Semana anterior";
+  ant.onclick = () => { semanaOffset--; renderVista(); };
+  const sig = el("button", "resumen-flecha", "▶");
+  sig.type = "button";
+  sig.title = "Semana siguiente";
+  sig.onclick = () => { if (semanaOffset < 0) { semanaOffset++; renderVista(); } };
+  sig.style.visibility = semanaOffset < 0 ? "visible" : "hidden";
+  const texto = "Semana " + textoDia(d.dias[0]) + " – " + textoDia(d.dias[6]);
+  nav.append(ant, el("span", "resumen-semana", semanaOffset === 0 ? texto + " (esta semana)" : texto), sig);
+  caja.appendChild(nav);
+
+  const metricas = el("div", "resumen-metricas");
+  [["Completadas", String(d.completadas)], ["Tiempo", fmtDuracion(d.tiempo)]].forEach(([nombre, valor]) => {
+    const m = el("div", "metrica");
+    m.append(el("span", "metrica-nombre", nombre), el("span", "metrica-valor", valor));
+    metricas.appendChild(m);
+  });
+  caja.appendChild(metricas);
+
+  if (d.cats.length) {
+    caja.appendChild(el("div", "resumen-sub", "Por categoría"));
+    const grilla = el("div", "resumen-cats");
+    const maxN = Math.max(...d.cats.map(c => c.n));
+    const maxMs = Math.max(...d.cats.map(c => c.ms));
+    d.cats.forEach(c => {
+      const fondo = el("div", "res-bar-fondo");
+      const barra = el("div", "res-bar");
+      const parte = maxN ? c.n / maxN : (maxMs ? c.ms / maxMs : 0);
+      barra.style.width = Math.max(4, Math.round(parte * 100)) + "%";
+      barra.style.background = colorTono(c.hue, 7, oscuro());
+      fondo.appendChild(barra);
+      const datos = el("div", "res-datos");
+      datos.append(fondo, el("span", "res-dato", c.n + " · " + fmtDuracion(c.ms)));
+      grilla.append(el("span", "res-nombre", c.nombre), datos);
+    });
+    caja.appendChild(grilla);
+  } else {
+    caja.appendChild(el("p", "muted resumen-vacio", "Sin tareas completadas ni tiempo registrado esta semana."));
+  }
+
+  if (d.habitosTotal) {
+    caja.appendChild(el("div", "resumen-habitos", `Hábitos: ${d.habitosHechos} de ${d.habitosTotal} días cumplidos`));
+  }
+  return caja;
+}
+
 function renderVista() {
   const enPapelera = vista === "papelera";
   const enCompletadas = vista === "completadas";
@@ -684,10 +989,13 @@ function renderVista() {
   $("barra-orden").hidden = enPapelera || enCompletadas;
   const lista = $("lista");
   lista.innerHTML = "";
+  relojes = [];
+  if (!enCompletadas) semanaOffset = 0;
 
-  // Completadas: tareas completas hace 24 horas o más, de la más reciente a la más antigua
+  // Completadas: resumen de la semana y tareas completas hace una hora o más, de la más reciente a la más antigua
   if (enCompletadas) {
     $("titulo-vista").textContent = "Completadas";
+    lista.appendChild(bloqueResumen());
     const hechas = tareas.filter(t => archivada(t) && esVisible(t))
       .sort((a, b) => b.completada - a.completada);
     if (hechas.length === 0) {
@@ -729,9 +1037,10 @@ function renderVista() {
   }
 
   const orden = $("orden").value;
-  const mostrar = tareas.filter(t => esVisible(t) && !archivada(t)).sort(
-    orden === "deadline" ? porDeadline : (a, b) => msDe(b.creada) - msDe(a.creada)
-  );
+  const comparar = orden === "deadline" ? porDeadline
+    : orden === "prioridad" ? porPrioridad
+    : (a, b) => msDe(b.creada) - msDe(a.creada);
+  const mostrar = tareas.filter(t => esVisible(t) && !archivada(t)).sort(comparar);
   if (mostrar.length === 0) {
     lista.appendChild(el("p", "muted vacio", "No hay tareas para mostrar."));
     return;
@@ -740,6 +1049,9 @@ function renderVista() {
 }
 
 // Iconos SVG en línea (sin emojis)
+const ICONO_CARPETA = '<svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true"><path d="M3 6a1 1 0 0 1 1-1h5l2 2h9a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1z"/></svg>';
+const ICONO_FUEGO = '<svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 10.94c2.33-3.3.17-7.82-1-8.94 0 3.4-2.24 5.3-3.67 6.71C5.9 10.11 5 12.32 5 14.29 5 18 8.13 21 12 21s7-3 7-6.71c0-1.71-1.23-4.4-2.33-5.59-2.08 3.35-3.26 3.35-4.67 2.24"/></svg>';
+const ICONO_NOTAS = '<svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 3h14v18H5z"/><path d="M9 8h6M9 12h6M9 16h4"/></svg>';
 const ICONO_PUNTOS = '<svg viewBox="0 0 24 24" width="16" height="16" fill="currentColor" aria-hidden="true"><circle cx="12" cy="5" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="12" cy="19" r="2"/></svg>';
 
 // Botón que solo muestra un icono SVG
@@ -783,28 +1095,6 @@ function contenidoColor(hue, tono, colorLibre, ref) {
   return cont;
 }
 
-// Círculo con el color actual de la tarea; al hacer clic despliega el selector de color
-function selectorTono(hue, tono, colorLibre, ref) {
-  const wrap = el("div", "tono-wrap");
-  const btn = el("button", "tono-btn", "*");
-  btn.type = "button";
-  btn.title = "Color de la tarea";
-  btn.style.background = colorLibre || colorTono(hue, tono, oscuro());
-
-  const menu = el("div", "menu-flotante tono-menu");
-  menu.hidden = true;
-  menu.appendChild(contenidoColor(hue, tono, colorLibre, ref));
-
-  btn.onclick = e => {
-    e.stopPropagation();
-    cerrarMenus(menu);
-    menu.hidden = !menu.hidden;
-  };
-
-  wrap.append(btn, menu);
-  return wrap;
-}
-
 // Abre el selector de fecha del navegador. En PC, hacer clic en el campo solo enfoca el texto: hay que pedirlo.
 function abrirSelectorFecha(inp) {
   try { inp.showPicker(); } catch { /* el navegador ya lo abrió o no lo permite */ }
@@ -831,7 +1121,50 @@ function panelFecha(t, ref) {
   return panel;
 }
 
-// Menú de tres puntos de la tarea: nombre (en la misma fila), categoría, color, deadline y eliminar
+// Panel de prioridad dentro del menú de la tarea: una, dos o tres estrellas
+function panelPrioridad(t, ref) {
+  const panel = el("div", "menu-panel");
+  panel.hidden = true;
+  const actual = prioridadDe(t);
+  [3, 2, 1].forEach(p => {
+    const b = el("button", "menu-op con-estrellas" + (p === actual ? " actual" : ""));
+    b.type = "button";
+    const icono = el("span", "estrellas-icono");
+    icono.innerHTML = svgEstrellas(p); // SVG fijo, sin datos del usuario
+    b.append(icono, el("span", "", NOMBRES_PRIORIDAD[p]));
+    b.onclick = () => { if (p !== actual) updateDoc(ref, { prioridad: p }).catch(alertar); };
+    panel.appendChild(b);
+  });
+  return panel;
+}
+
+// Panel "Repetir": no se repite, todos los días o días sueltos de la semana
+function panelRepetir(t, ref) {
+  const panel = el("div", "menu-panel");
+  panel.hidden = true;
+  const dias = repeticion(t);
+  const guardar = nuevos => {
+    reabrirRepetir = t.id;
+    updateDoc(ref, { repetir: [...nuevos].sort() }).catch(alertar);
+  };
+  panel.append(
+    opcionAccion("No se repite", () => guardar([]), dias.length ? "" : "actual"),
+    opcionAccion("Todos los días", () => guardar([0, 1, 2, 3, 4, 5, 6]), dias.length === 7 ? "actual" : "")
+  );
+  const grilla = el("div", "dias-grid");
+  DIAS.forEach(d => {
+    const b = el("button", "dia-op" + (dias.includes(d.n) ? " activo" : ""), d.letra);
+    b.type = "button";
+    b.title = d.nombre;
+    b.setAttribute("aria-pressed", String(dias.includes(d.n)));
+    b.onclick = () => guardar(dias.includes(d.n) ? dias.filter(x => x !== d.n) : [...dias, d.n]);
+    grilla.appendChild(b);
+  });
+  panel.appendChild(grilla);
+  return panel;
+}
+
+// Menú de tres puntos de la tarea: nombre (en la misma fila), categoría, color, deadline, prioridad, repetir y eliminar
 function menuTarea(t, cat, tono, ref, tituloEl) {
   const hue = cat ? cat.hue : null; // sin categoría: tonos grises
 
@@ -856,8 +1189,19 @@ function menuTarea(t, cat, tono, ref, tituloEl) {
   });
 
   const panelDeadline = panelFecha(t, ref);
-  const paneles = [panelCategoria, panelColor, panelDeadline];
-  return botonMenu("Opciones de la tarea", [
+  const panelPrio = panelPrioridad(t, ref);
+  const panelRep = panelRepetir(t, ref);
+  const panelInfo = el("div", "menu-panel menu-info");
+  panelInfo.hidden = true;
+  const lunes = lunesDe(claveDia(Date.now()));
+  const semana = Object.entries(tiempoConCurso(t)).filter(([k]) => k >= lunes).reduce((s, [, v]) => s + v, 0);
+  panelInfo.append(
+    el("div", "", "Creada: " + fmtFecha.format(new Date(msDe(t.creada))) + " hrs"),
+    el("div", "", "Tiempo esta semana: " + fmtDuracion(semana)),
+    el("div", "", "Se repite: " + (esRecurrente(t) ? textoRepetir(t) : "no"))
+  );
+  const paneles = [panelCategoria, panelColor, panelDeadline, panelPrio, panelRep, panelInfo];
+  const menu = botonMenu("Opciones de la tarea", [
     opcionAccion("Cambiar nombre", () => {
       editarEnLugar(tituloEl, t.titulo, 200, v => updateDoc(ref, { titulo: v }).catch(alertar));
     }),
@@ -867,11 +1211,27 @@ function menuTarea(t, cat, tono, ref, tituloEl) {
     panelColor,
     opcionPanel("Cambiar deadline", panelDeadline, paneles),
     panelDeadline,
+    opcionPanel("Cambiar prioridad", panelPrio, paneles),
+    panelPrio,
+    opcionPanel("Repetir", panelRep, paneles),
+    panelRep,
+    opcionPanel("Información", panelInfo, paneles),
+    panelInfo,
+    opcionAccion(t.cronoInicio ? "Detener cronómetro" : "Iniciar cronómetro", () => {
+      cerrarMenus();
+      updateDoc(ref, t.cronoInicio ? camposDetener(t) : { cronoInicio: new Date() }).catch(alertar);
+    }),
     opcionAccion("Eliminar", async () => {
       const msg = "¿Eliminar esta tarea?\nNo se puede deshacer: las tareas no pasan por la papelera.";
       if (await confirmar(msg, "confirmarTarea")) deleteDoc(ref).catch(alertar);
     }, "peligro-txt")
   ]);
+  // Tras marcar un día, el menú se vuelve a abrir en "Repetir" para poder marcar otro
+  if (reabrirRepetir === t.id) {
+    menu.querySelector(".menu-flotante").hidden = false;
+    panelRep.hidden = false;
+  }
+  return menu;
 }
 
 // Tareas con las anotaciones desplegadas (se recuerda mientras la página esté abierta)
@@ -913,6 +1273,70 @@ function filaAnotacion(ref, notas, i) {
   return fila;
 }
 
+// Estrellas de prioridad en la fila del nombre: tocarlas pasa de 1 a 2 a 3 estrellas (y vuelve a 1)
+function botonEstrellas(t, ref) {
+  const p = prioridadDe(t);
+  const b = el("button", "estrellas-btn");
+  b.type = "button";
+  b.title = `Prioridad: ${NOMBRES_PRIORIDAD[p]} (tocar para cambiar)`;
+  b.setAttribute("aria-label", b.title);
+  b.innerHTML = svgEstrellas(p); // SVG fijo, sin datos del usuario
+  b.onclick = () => updateDoc(ref, { prioridad: p === 3 ? 1 : p + 1 }).catch(alertar);
+  return b;
+}
+
+// Cronómetro: un toque en ▶ inicia, otro en ■ detiene y suma el tramo al total.
+// Para corregir el total a mano se toca el texto del tiempo (no hay otro botón, para no recargar la tarjeta).
+function filaCrono(t, ref, enDetalles) {
+  const corre = !!t.cronoInicio;
+  if (!corre && (!enDetalles || !tiempoGuardado(t))) return null;
+  const fila = el("div", "crono");
+  const btn = el("button", "crono-btn" + (corre ? " corriendo" : ""), corre ? "■" : "▶");
+  btn.type = "button";
+  btn.title = corre ? "Detener el cronómetro" : "Iniciar el cronómetro";
+  btn.setAttribute("aria-label", btn.title);
+  btn.onclick = () => updateDoc(ref, corre ? camposDetener(t) : { cronoInicio: new Date() }).catch(alertar);
+
+  const txt = el("button", "crono-txt");
+  txt.type = "button";
+  txt.title = "Tocar para corregir el tiempo";
+  const pintar = () => {
+    const total = tiempoGuardado(t) + tiempoEnCurso(t);
+    if (!enDetalles) { txt.textContent = fmtReloj(tiempoEnCurso(t)); return; }
+    txt.textContent = total ? "Tiempo total: " + fmtDuracion(total) : "Sin tiempo registrado";
+  };
+  pintar();
+  if (corre) relojes.push(pintar);
+
+  txt.onclick = () => {
+    const total = tiempoGuardado(t) + tiempoEnCurso(t);
+    editarEnLugar(txt, fmtHorasMin(total), 12, v => {
+      const ms = leerDuracion(v);
+      if (ms == null) {
+        alert("Escribe el tiempo total como horas:minutos (1:25) o en minutos (85).");
+        return;
+      }
+      updateDoc(ref, camposAjuste(t, ms)).catch(alertar);
+    });
+  };
+  fila.append(btn, txt);
+  return fila;
+}
+
+// Bloque de fecha a la izquierda (como una agenda): día de la semana, número y hora del deadline
+const fmtDiaSemana = new Intl.DateTimeFormat("es-CL", { timeZone: "America/Santiago", weekday: "short" });
+function bloqueFecha(t, vencida) {
+  const p = partesSantiago(t.deadline.getTime());
+  const b = el("div", "fecha-bloque" + (vencida ? " vencida-txt" : ""));
+  b.title = (vencida ? "Vencida: " : "Vence: ") + fmtFecha.format(t.deadline) + " hrs";
+  b.append(
+    el("span", "fecha-dia", fmtDiaSemana.format(t.deadline).replace(".", "")),
+    el("span", "fecha-num", String(p.day)),
+    el("span", "fecha-hora", `${z2(p.hour)}:${z2(p.minute)}`)
+  );
+  return b;
+}
+
 function crearTarjeta(t) {
   const ref = refTarea(t.id);
   const cat = categorias.find(c => c.id === t.categoriaId);
@@ -925,53 +1349,81 @@ function crearTarjeta(t) {
   // Con un color libre, el texto pasa a negro o blanco según el contraste
   if (t.colorLibre) card.style.setProperty("--tarea-texto", textoSobre(t.colorLibre));
 
-  // Fila del nombre: casilla, título con su círculo de color, categoría, vence y menú de tres puntos
+  // Fila: casilla con estrellas, bloque de fecha (si hay deadline), nombre, línea de íconos y menú ⋮
   const top = el("div", "tarea-top");
   const check = el("input");
   check.type = "checkbox";
   check.checked = !!t.hecha;
-  check.onchange = () => updateDoc(ref, { hecha: check.checked }).catch(alertar);
+  // Al marcarla como hecha, su cronómetro se detiene
+  check.onchange = () => updateDoc(ref, check.checked && t.cronoInicio
+    ? { hecha: true, ...camposDetener(t) }
+    : { hecha: check.checked }).catch(alertar);
 
-  const titulo = el("span", "titulo", t.titulo);
-  const filaNombre = el("div", "titulo-fila");
-  filaNombre.append(titulo, selectorTono(hue, tono, t.colorLibre, ref));
-
-  let badgeTexto = "Sin categoría";
-  if (cat) badgeTexto = cat.nombre + (cat.eliminada ? " (papelera)" : "");
-  const badge = el("span", "categoria" + (cat ? "" : " sin"), badgeTexto);
-
-  const txtFecha = t.deadline
-    ? (vencida ? "Vencida: " : "Vence: ") + fmtFecha.format(t.deadline) + " hrs"
-    : "Sin deadline";
-  const vence = el("span", "vence" + (vencida ? " vencida-txt" : ""), txtFecha);
-
-  const bloqueTitulo = el("div", "titulo-bloque");
-  bloqueTitulo.append(filaNombre, badge, vence);
-  if (t.completada) {
-    bloqueTitulo.appendChild(el("span", "completada-txt", "Completada: " + fmtFecha.format(t.completada) + " hrs"));
-  }
-
-  top.append(check, bloqueTitulo, menuTarea(t, cat, tono, ref, titulo));
-  card.appendChild(top);
-
-  // Anotaciones plegables: el botón muestra u oculta la lista y el formulario
+  // Detalles (tiempo total y anotaciones): se abren tocando el nombre o el ícono de anotaciones
   const notas = t.anotaciones || [];
   const panelAnot = el("div", "anot-panel");
   panelAnot.hidden = !anotacionesAbiertas.has(t.id);
-  const toggle = el("button", "anot-toggle");
-  toggle.type = "button";
-  const pintarToggle = () => {
-    const visible = !panelAnot.hidden;
-    toggle.textContent = (visible ? "▾ " : "▸ ") + "Anotaciones (" + notas.length + ")";
-    toggle.setAttribute("aria-expanded", String(visible));
-  };
-  pintarToggle();
-  toggle.onclick = () => {
+  const alternar = () => {
     panelAnot.hidden = !panelAnot.hidden;
     if (panelAnot.hidden) anotacionesAbiertas.delete(t.id); else anotacionesAbiertas.add(t.id);
-    pintarToggle();
   };
 
+  const titulo = el("span", "titulo", t.titulo);
+  card.addEventListener("click", e => {
+    if (e.target.closest("button, input, select, textarea, a, label, form, .menu-wrap, .anot-panel, .edit-caja")) return;
+    if (String(window.getSelection?.() || "")) return; // en PC, seleccionar texto no la abre
+    alternar();
+  });
+  const filaNombre = el("div", "titulo-fila");
+  filaNombre.appendChild(titulo);
+
+  // Línea de íconos: solo los datos que la tarea tiene
+  const meta = el("div", "meta");
+  const dato = (icono, texto, titulo, alClic) => {
+    const s = el(alClic ? "button" : "span", "meta-item");
+    if (alClic) { s.type = "button"; s.onclick = alClic; }
+    s.title = titulo;
+    if (icono) {
+      const i = el("span", "meta-icono");
+      i.innerHTML = icono; // SVG fijo, sin datos del usuario
+      s.appendChild(i);
+    }
+    s.appendChild(el("span", "", texto));
+    meta.appendChild(s);
+  };
+  if (prefs.descriptivo) {
+    dato(ICONO_CARPETA, cat ? cat.nombre + (cat.eliminada ? " (papelera)" : "") : "Sin categoría", "Categoría");
+  }
+  const crono = filaCrono(t, ref); // solo existe mientras el cronómetro corre
+  if (crono) meta.appendChild(crono);
+  if (esRecurrente(t)) dato(ICONO_FUEGO, String(racha(t)), "Racha: días seguidos cumplidos");
+  if (notas.length) dato(ICONO_NOTAS, String(notas.length), "Anotaciones (tocar para ver)", alternar);
+  if (t.completada) {
+    dato("", "[OK] " + fmtFecha.format(t.completada) + " hrs", "Completada");
+    const vuelve = esRecurrente(t) && proximoDia(t, claveDia(t.completada.getTime()));
+    if (vuelve) dato("", "↻ Vuelve " + textoDia(vuelve), "Vuelve a estar pendiente ese día");
+  }
+
+  const bloqueTitulo = el("div", "titulo-bloque");
+  bloqueTitulo.appendChild(filaNombre);
+  if (meta.childElementCount) bloqueTitulo.appendChild(meta);
+
+  // Columna izquierda: casilla arriba y estrellas abajo, alineadas con la hora del bloque de fecha
+  const col = el("div", "col-check");
+  const estrellas = botonEstrellas(t, ref);
+  estrellas.classList.add("bajo-casilla");
+  col.append(check, estrellas);
+  top.appendChild(col);
+  if (t.deadline) top.appendChild(bloqueFecha(t, vencida));
+  top.append(bloqueTitulo, menuTarea(t, cat, tono, ref, titulo));
+  card.appendChild(top);
+
+  const filaTiempo = filaCrono(t, ref, true);
+  if (filaTiempo) {
+    const datos = el("div", "detalles");
+    datos.appendChild(filaTiempo);
+    panelAnot.appendChild(datos);
+  }
   notas.forEach((_, i) => panelAnot.appendChild(filaAnotacion(ref, notas, i)));
 
   // Agregar anotación
@@ -990,7 +1442,7 @@ function crearTarjeta(t) {
   };
   panelAnot.appendChild(form);
 
-  card.append(toggle, panelAnot);
+  card.appendChild(panelAnot);
   return card;
 }
 

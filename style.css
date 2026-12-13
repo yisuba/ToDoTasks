@@ -974,3 +974,16 @@ button.meta-item:active { transform: none; }
 .tarea-top:has(.fecha-bloque) .col-check { align-self: flex-start; height: 3.4rem; }
 .estrellas-btn.bajo-casilla { line-height: 0; }
 .estrellas-btn.bajo-casilla svg { transform: scale(0.8); transform-origin: center bottom; }
+
+/* ---------- Anotaciones como tarjetitas (dic 2026): sin árbol, cada una en su cuadro con sombra dura ---------- */
+.anotacion::before, .anotacion:last-of-type::before { content: none; }
+/* El panel ya tiene 28 px de sangría: con 8 px más, las tarjetitas empiezan justo donde empieza el nombre */
+.anot-caja { margin: 8px 0 2px 8px; }
+.detalles { margin-left: 8px; }
+.anot-caja .anotacion {
+  margin: 0 0 8px; padding: 6px 10px;
+  border: 2px solid var(--texto-de-tarea); box-shadow: 2px 2px 0 var(--texto-de-tarea);
+}
+.anot-caja .nueva-anotacion { display: flex; gap: 6px; margin: 0; }
+.anot-caja .nueva-anotacion input { flex: 1; min-width: 0; }
+.anot-caja .nueva-anotacion button { flex: none; }

@@ -1399,7 +1399,8 @@ function crearTarjeta(t) {
   if (esRecurrente(t)) dato(ICONO_FUEGO, String(racha(t)), "Racha: días seguidos cumplidos");
   if (notas.length) dato(ICONO_NOTAS, String(notas.length), "Anotaciones (tocar para ver)", alternar);
   if (t.completada) {
-    dato("", "[OK] " + fmtFecha.format(t.completada) + " hrs", "Completada");
+    // La fecha de completada es dato descriptivo: solo con "Menú descriptivo" (la casilla marcada ya dice que está hecha)
+    if (prefs.descriptivo) dato("", "[OK] " + fmtFecha.format(t.completada) + " hrs", "Completada");
     const vuelve = esRecurrente(t) && proximoDia(t, claveDia(t.completada.getTime()));
     if (vuelve) dato("", "↻ Vuelve " + textoDia(vuelve), "Vuelve a estar pendiente ese día");
   }
@@ -1424,7 +1425,9 @@ function crearTarjeta(t) {
     datos.appendChild(filaTiempo);
     panelAnot.appendChild(datos);
   }
-  notas.forEach((_, i) => panelAnot.appendChild(filaAnotacion(ref, notas, i)));
+  // Anotaciones: cada una en su propio cuadro ("tarjetitas"), con el campo para agregar al final
+  const caja = el("div", "anot-caja");
+  notas.forEach((_, i) => caja.appendChild(filaAnotacion(ref, notas, i)));
 
   // Agregar anotación
   const form = el("form", "nueva-anotacion");
@@ -1440,7 +1443,8 @@ function crearTarjeta(t) {
       anotaciones: [...notas, { texto: input.value.trim(), fecha: new Date().toISOString() }]
     }).catch(alertar);
   };
-  panelAnot.appendChild(form);
+  caja.appendChild(form);
+  panelAnot.appendChild(caja);
 
   card.appendChild(panelAnot);
   return card;
